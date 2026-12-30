@@ -6,7 +6,9 @@ import Security
 enum SharedKeychain {
     private static let service = "com.pandabefree.shared"
 
-    /// The group needs the team prefix, which is only known from an item of this process.
+    /// Default group of this process, read from an item that was added without naming one.
+    /// Signed with a team wildcard, it is literally "TEAMID.*" for app and widgets alike;
+    /// any other name below the team prefix is rejected.
     private static let accessGroup: String? = {
         let probe: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
@@ -22,9 +24,8 @@ enum SharedKeychain {
         }
         guard status == errSecSuccess,
               let attributes = result as? [String: Any],
-              let group = attributes[kSecAttrAccessGroup as String] as? String,
-              let prefix = group.split(separator: ".").first else { return nil }
-        return "\(prefix).\(service)"
+              let group = attributes[kSecAttrAccessGroup as String] as? String else { return nil }
+        return group
     }()
 
     private static func query(_ key: String) -> [CFString: Any]? {

@@ -93,6 +93,16 @@
         }
       }
     },
+    "Printer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drucker"
+          }
+        }
+      }
+    },
     "Printers" : {
       "localizations" : {
         "de" : {
@@ -143,12 +153,32 @@
         }
       }
     },
+    "Select Printer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drucker auswählen"
+          }
+        }
+      }
+    },
     "This removes the printer from the app. If other printers are saved, the dashboard switches to the next one; otherwise you return to the setup screen." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Drucker wird aus der App entfernt. Sind weitere Drucker gespeichert, wechselt das Dashboard zum nächsten, sonst kehrst du zum Einrichtungsbildschirm zurück."
+          }
+        }
+      }
+    },
+    "Without a selection the widget shows the active printer of the app." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Auswahl zeigt das Widget den aktiven Drucker der App."
           }
         }
       }

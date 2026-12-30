@@ -28,6 +28,13 @@ struct PrintStateWidgetView: View {
                 .invalidatableContent()
 
             HStack {
+                if let name = entry.printerName {
+                    Text(name)
+                        .font(.caption2)
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                }
+
                 Text(entry.date, style: .relative)
                     .font(.caption2)
                     .foregroundStyle(.secondary)

@@ -79,6 +79,13 @@ struct AMSWidgetView: View {
 
             // Footer: timestamp + drying + refresh
             HStack {
+                if let name = entry.printerName {
+                    Text(name)
+                        .font(.caption2)
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                }
+
                 if unit.isDrying {
                     Image(systemSymbol: .flameFill)
                         .foregroundStyle(.orange)

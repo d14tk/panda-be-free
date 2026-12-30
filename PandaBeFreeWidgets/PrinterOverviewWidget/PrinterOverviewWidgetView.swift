@@ -9,7 +9,7 @@ struct PrinterOverviewWidgetView: View {
     let entry: PrinterOverviewEntry
 
     var body: some View {
-        if !SharedSettings.hasConfiguration {
+        if !entry.isConfigured {
             notConfiguredView
         } else {
             contentView
@@ -45,12 +45,14 @@ struct PrinterOverviewWidgetView: View {
                     .resizable()
                     .scaledToFit()
                     .overlay(alignment: .bottomLeading) {
-                        Button(intent: ToggleLightIntent()) {
-                            ChamberLightLabel(isOn: entry.isLightOn)
+                        if let printerID = entry.printerID {
+                            Button(intent: ToggleLightIntent(printerID: printerID)) {
+                                ChamberLightLabel(isOn: entry.isLightOn)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Toggle Light")
+                            .padding(8)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Toggle Light")
-                        .padding(8)
                     }
             } else {
                 cameraErrorContent(message: "Invalid image data")
@@ -110,6 +112,13 @@ struct PrinterOverviewWidgetView: View {
 
     private var footerSection: some View {
         HStack {
+            if let name = entry.printerName {
+                Text(name)
+                    .font(.caption2)
+                    .fontWeight(.medium)
+                    .lineLimit(1)
+            }
+
             Text(entry.date, style: .relative)
                 .font(.caption2)
                 .foregroundStyle(.secondary)

@@ -31,12 +31,27 @@ struct CameraWidgetView: View {
             .resizable()
             .aspectRatio(contentMode: .fill)
             .overlay(alignment: .bottomLeading) {
-                Button(intent: ToggleLightIntent()) {
-                    ChamberLightLabel(isOn: entry.isLightOn)
+                if let printerID = entry.printerID {
+                    Button(intent: ToggleLightIntent(printerID: printerID)) {
+                        ChamberLightLabel(isOn: entry.isLightOn)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Toggle Light")
+                    .padding(8)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Toggle Light")
-                .padding(8)
+            }
+            .overlay(alignment: .topLeading) {
+                if let name = entry.printerName {
+                    Text(name)
+                        .font(.caption2)
+                        .fontWeight(.medium)
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(.black.opacity(0.6), in: Capsule())
+                        .padding(12)
+                }
             }
             .overlay(alignment: .bottom) {
                 HStack {

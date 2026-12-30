@@ -67,7 +67,19 @@ public enum SharedSettings {
         publishForWidgets()
     }
 
-    /// Makes the active printer available to the widgets if there is no App Group.
+    private struct PublishedPrinters: Codable {
+        var printers: [PrinterProfile]
+        var selectedID: UUID?
+    }
+
+    /// Printer list as published by the app, only used by widgets without an App Group.
+    private static var publishedPrinters: PublishedPrinters? {
+        SharedKeychain.data(forKey: "printers").flatMap {
+            try? JSONDecoder().decode(PublishedPrinters.self, from: $0)
+        }
+    }
+
+    /// Makes the saved printers available to the widgets if there is no App Group.
     public static func publishForWidgets() {
         guard usesKeychain, !isExtension, let defaults = sharedDefaults else { return }
         var values: [String: String] = [:]
@@ -75,6 +87,8 @@ public enum SharedSettings {
             values[key] = defaults.string(forKey: key)
         }
         SharedKeychain.set(try? JSONEncoder().encode(values), forKey: "connection")
+        let list = PublishedPrinters(printers: printers, selectedID: printerStore?.selectedID)
+        SharedKeychain.set(try? JSONEncoder().encode(list), forKey: "printers")
     }
 
     public static var printerIP: String {
@@ -127,11 +141,16 @@ public enum SharedSettings {
     }
 
     public static var printers: [PrinterProfile] {
-        printerStore?.printers ?? []
+        if usesKeychain, isExtension { return publishedPrinters?.printers ?? [] }
+        return printerStore?.printers ?? []
     }
 
     public static var selectedPrinter: PrinterProfile? {
-        printerStore?.selected
+        if usesKeychain, isExtension {
+            let published = publishedPrinters
+            return published?.printers.first { $0.id == published?.selectedID }
+        }
+        return printerStore?.selected
     }
 
     /// Creates the printer list from the single-printer configuration of older installs.
@@ -171,7 +190,7 @@ public enum SharedSettings {
 
     // MARK: - Cached Snapshot
 
-    private static var containerURL: URL? {
+    static var containerURL: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: suiteName)
     }
 

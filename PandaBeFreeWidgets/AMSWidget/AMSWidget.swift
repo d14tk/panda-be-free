@@ -1,7 +1,4 @@
-import ActivityKit
-import Networking
 import PandaModels
-import PandaNotifications
 import SwiftUI
 import WidgetKit
 
@@ -10,6 +7,7 @@ import WidgetKit
 struct AMSWidgetEntry: TimelineEntry {
     let date: Date
     let state: AMSWidgetState
+    var printerName: String?
     let refreshId = UUID()
 }
 
@@ -23,74 +21,47 @@ enum AMSWidgetState: Sendable {
 
 // MARK: - Timeline Provider
 
-struct AMSWidgetProvider: TimelineProvider {
+struct AMSWidgetProvider: AppIntentTimelineProvider {
     func placeholder(in _: Context) -> AMSWidgetEntry {
         AMSWidgetEntry(date: .now, state: .loading)
     }
 
-    func getSnapshot(in context: Context, completion: @escaping @Sendable (AMSWidgetEntry) -> Void) {
+    func snapshot(for configuration: SelectPrinterIntent, in context: Context) async -> AMSWidgetEntry {
         if context.isPreview {
-            completion(AMSWidgetEntry(date: .now, state: .data(AMSUnitSnapshot.mock, activeTrayIndex: 1)))
-            return
+            return AMSWidgetEntry(date: .now, state: .data(AMSUnitSnapshot.mock, activeTrayIndex: 1))
         }
-        if let cached = SharedSettings.cachedPrinterState {
-            if let firstUnit = cached.amsUnits.first {
-                completion(AMSWidgetEntry(date: .now, state: .data(firstUnit, activeTrayIndex: cached.activeTrayIndex)))
-            } else {
-                completion(AMSWidgetEntry(date: .now, state: .noAMS))
-            }
-        } else if SharedSettings.hasConfiguration {
-            completion(AMSWidgetEntry(date: .now, state: .loading))
-        } else {
-            completion(AMSWidgetEntry(date: .now, state: .notConfigured))
+        guard let printer = configuration.profile else {
+            return AMSWidgetEntry(date: .now, state: .notConfigured)
         }
+        let cached = WidgetPrinterCache(printerID: printer.id).state
+        return AMSWidgetEntry(
+            date: .now,
+            state: cached.map(amsState) ?? .loading,
+            printerName: printer.displayName
+        )
     }
 
-    func getTimeline(in _: Context, completion: @escaping @Sendable (Timeline<AMSWidgetEntry>) -> Void) {
-        guard SharedSettings.hasConfiguration else {
+    func timeline(for configuration: SelectPrinterIntent, in _: Context) async -> Timeline<AMSWidgetEntry> {
+        guard let printer = configuration.profile else {
             let entry = AMSWidgetEntry(date: .now, state: .notConfigured)
-            let timeline = Timeline(entries: [entry], policy: .after(Date.now.addingTimeInterval(60 * 60)))
-            completion(timeline)
-            return
+            return Timeline(entries: [entry], policy: .after(.now.addingTimeInterval(60 * 60)))
         }
 
-        // Fetch fresh data via MQTT
-        Task {
-            let entry: AMSWidgetEntry
-            do {
-                let snapshot = try await WidgetMQTTService.fetchSnapshot(
-                    ip: SharedSettings.printerIP,
-                    accessCode: SharedSettings.printerAccessCode,
-                    serial: SharedSettings.printerSerial
-                )
-                SharedSettings.cachedPrinterState = snapshot
-                let actions = NotificationEvaluator.evaluate(
-                    contentState: snapshot.contentState,
-                    amsUnits: snapshot.amsUnits
-                )
-                await LocalNotificationScheduler.shared.execute(actions)
-                await LiveActivityManager.shared.update(contentState: snapshot.contentState)
-                await LiveActivityManager.shared.endIfNeeded(contentState: snapshot.contentState)
-                entry = amsEntry(from: snapshot)
-            } catch {
-                // Fall back to stale cache if available
-                if let cached = SharedSettings.cachedPrinterState {
-                    entry = amsEntry(from: cached)
-                } else {
-                    entry = AMSWidgetEntry(date: .now, state: .error(error.localizedDescription))
-                }
-            }
-            let nextRefresh = Date.now.addingTimeInterval(15 * 60)
-            completion(Timeline(entries: [entry], policy: .after(nextRefresh)))
+        let state: AMSWidgetState
+        do {
+            state = try await amsState(from: WidgetPrinterLoader.fetchState(of: printer))
+        } catch {
+            // Fall back to stale cache if available
+            let cached = WidgetPrinterCache(printerID: printer.id).state
+            state = cached.map(amsState) ?? .error(error.localizedDescription)
         }
+        let entry = AMSWidgetEntry(date: .now, state: state, printerName: printer.displayName)
+        return Timeline(entries: [entry], policy: .after(WidgetPrinterLoader.nextRefresh))
     }
 
-    private func amsEntry(from snapshot: PrinterStateSnapshot) -> AMSWidgetEntry {
-        if let firstUnit = snapshot.amsUnits.first {
-            AMSWidgetEntry(date: .now, state: .data(firstUnit, activeTrayIndex: snapshot.activeTrayIndex))
-        } else {
-            AMSWidgetEntry(date: .now, state: .noAMS)
-        }
+    private func amsState(from snapshot: PrinterStateSnapshot) -> AMSWidgetState {
+        guard let firstUnit = snapshot.amsUnits.first else { return .noAMS }
+        return .data(firstUnit, activeTrayIndex: snapshot.activeTrayIndex)
     }
 }
 
@@ -100,7 +71,7 @@ struct AMSWidget: Widget {
     let kind = "AMSWidget"
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: AMSWidgetProvider()) { entry in
+        AppIntentConfiguration(kind: kind, intent: SelectPrinterIntent.self, provider: AMSWidgetProvider()) { entry in
             AMSWidgetView(entry: entry)
         }
         .configurationDisplayName("AMS Filaments")

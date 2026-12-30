@@ -1,7 +1,4 @@
-import ActivityKit
-import Networking
 import PandaModels
-import PandaNotifications
 import SwiftUI
 import WidgetKit
 
@@ -12,6 +9,9 @@ struct PrinterOverviewEntry: TimelineEntry {
     let cameraState: CameraHalfState
     let printState: PrintHalfState
     let isLightOn: Bool
+    let isConfigured: Bool
+    var printerID: UUID?
+    var printerName: String?
 }
 
 enum CameraHalfState: Sendable {
@@ -28,95 +28,80 @@ enum PrintHalfState: Sendable {
 
 // MARK: - Timeline Provider
 
-struct PrinterOverviewProvider: TimelineProvider {
+struct PrinterOverviewProvider: AppIntentTimelineProvider {
     func placeholder(in _: Context) -> PrinterOverviewEntry {
-        PrinterOverviewEntry(date: .now, cameraState: .loading, printState: .loading, isLightOn: false)
+        PrinterOverviewEntry(date: .now, cameraState: .loading, printState: .loading, isLightOn: false, isConfigured: true)
     }
 
-    func getSnapshot(in context: Context, completion: @escaping @Sendable (PrinterOverviewEntry) -> Void) {
-        let lightOn = SharedSettings.cachedPrinterState?.chamberLightOn ?? false
+    func snapshot(for configuration: SelectPrinterIntent, in context: Context) async -> PrinterOverviewEntry {
         if context.isPreview {
-            completion(PrinterOverviewEntry(date: .now, cameraState: .loading, printState: .data(.mockPrinting), isLightOn: lightOn))
-            return
+            return PrinterOverviewEntry(date: .now, cameraState: .loading, printState: .data(.mockPrinting), isLightOn: false, isConfigured: true)
         }
-
-        let camState: CameraHalfState = if let data = SharedSettings.cachedSnapshotData,
-           let cachedDate = SharedSettings.cachedSnapshotDate
-        {
-            .snapshot(data, capturedAt: cachedDate)
-        } else {
-            .loading
-        }
-
-        let prtState: PrintHalfState = if let cached = SharedSettings.cachedPrinterState {
-            .data(cached.contentState)
-        } else {
-            .loading
-        }
-
-        completion(PrinterOverviewEntry(date: .now, cameraState: camState, printState: prtState, isLightOn: lightOn))
+        guard let printer = configuration.profile else { return notConfigured }
+        return entry(
+            for: printer,
+            cameraState: cachedImage(of: printer) ?? .loading,
+            printState: cachedState(of: printer) ?? .loading
+        )
     }
 
-    func getTimeline(in _: Context, completion: @escaping @Sendable (Timeline<PrinterOverviewEntry>) -> Void) {
-        guard SharedSettings.hasConfiguration else {
-            let entry = PrinterOverviewEntry(date: .now, cameraState: .loading, printState: .loading, isLightOn: false)
-            let timeline = Timeline(entries: [entry], policy: .after(Date.now.addingTimeInterval(60 * 60)))
-            completion(timeline)
-            return
+    func timeline(for configuration: SelectPrinterIntent, in _: Context) async -> Timeline<PrinterOverviewEntry> {
+        guard let printer = configuration.profile else {
+            return Timeline(entries: [notConfigured], policy: .after(.now.addingTimeInterval(60 * 60)))
         }
 
-        Task {
-            async let cameraResult: CameraHalfState = {
-                do {
-                    let jpegData = try await CameraSnapshotService.captureSnapshot(
-                        ip: SharedSettings.printerIP,
-                        accessCode: SharedSettings.printerAccessCode,
-                        printerType: SharedSettings.printerType
-                    )
-                    SharedSettings.cachedSnapshotData = jpegData
-                    SharedSettings.cachedSnapshotDate = Date.now
-                    return .snapshot(jpegData, capturedAt: .now)
-                } catch {
-                    if let data = SharedSettings.cachedSnapshotData,
-                       let cachedDate = SharedSettings.cachedSnapshotDate
-                    {
-                        return .snapshot(data, capturedAt: cachedDate)
-                    }
-                    return .error(error.localizedDescription)
-                }
-            }()
+        async let camera = loadCamera(of: printer)
+        async let print = loadState(of: printer)
+        let (cameraState, printState) = await (camera, print)
 
-            async let printResult: PrintHalfState = {
-                do {
-                    let snapshot = try await WidgetMQTTService.fetchSnapshot(
-                        ip: SharedSettings.printerIP,
-                        accessCode: SharedSettings.printerAccessCode,
-                        serial: SharedSettings.printerSerial
-                    )
-                    SharedSettings.cachedPrinterState = snapshot
-                    return .data(snapshot.contentState)
-                } catch {
-                    if let cached = SharedSettings.cachedPrinterState {
-                        return .data(cached.contentState)
-                    }
-                    return .error(error.localizedDescription)
-                }
-            }()
+        return Timeline(
+            entries: [entry(for: printer, cameraState: cameraState, printState: printState)],
+            policy: .after(WidgetPrinterLoader.nextRefresh)
+        )
+    }
 
-            let cameraState = await cameraResult
-            let printState = await printResult
+    private var notConfigured: PrinterOverviewEntry {
+        PrinterOverviewEntry(date: .now, cameraState: .loading, printState: .loading, isLightOn: false, isConfigured: false)
+    }
 
-            // Update Live Activity with latest printer state
-            if let cached = SharedSettings.cachedPrinterState {
-                await LiveActivityManager.shared.update(contentState: cached.contentState)
-                await LiveActivityManager.shared.endIfNeeded(contentState: cached.contentState)
-            }
-
-            let lightOn = SharedSettings.cachedPrinterState?.chamberLightOn ?? false
-            let entry = PrinterOverviewEntry(date: .now, cameraState: cameraState, printState: printState, isLightOn: lightOn)
-            let nextRefresh = Date.now.addingTimeInterval(15 * 60)
-            completion(Timeline(entries: [entry], policy: .after(nextRefresh)))
+    private func loadCamera(of printer: PrinterProfile) async -> CameraHalfState {
+        do {
+            return try await .snapshot(WidgetPrinterLoader.captureImage(of: printer), capturedAt: .now)
+        } catch {
+            return cachedImage(of: printer) ?? .error(error.localizedDescription)
         }
+    }
+
+    private func loadState(of printer: PrinterProfile) async -> PrintHalfState {
+        do {
+            return try await .data(WidgetPrinterLoader.fetchState(of: printer).contentState)
+        } catch {
+            return cachedState(of: printer) ?? .error(error.localizedDescription)
+        }
+    }
+
+    private func cachedImage(of printer: PrinterProfile) -> CameraHalfState? {
+        WidgetPrinterCache(printerID: printer.id).cameraImage.map { .snapshot($0.data, capturedAt: $0.date) }
+    }
+
+    private func cachedState(of printer: PrinterProfile) -> PrintHalfState? {
+        WidgetPrinterCache(printerID: printer.id).state.map { .data($0.contentState) }
+    }
+
+    private func entry(
+        for printer: PrinterProfile,
+        cameraState: CameraHalfState,
+        printState: PrintHalfState
+    ) -> PrinterOverviewEntry {
+        PrinterOverviewEntry(
+            date: .now,
+            cameraState: cameraState,
+            printState: printState,
+            isLightOn: WidgetPrinterCache(printerID: printer.id).state?.chamberLightOn ?? false,
+            isConfigured: true,
+            printerID: printer.id,
+            printerName: printer.displayName
+        )
     }
 }
 
@@ -126,7 +111,7 @@ struct PrinterOverviewWidget: Widget {
     let kind = "PrinterOverviewWidget"
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: PrinterOverviewProvider()) { entry in
+        AppIntentConfiguration(kind: kind, intent: SelectPrinterIntent.self, provider: PrinterOverviewProvider()) { entry in
             PrinterOverviewWidgetView(entry: entry)
         }
         .configurationDisplayName("Printer Overview")
