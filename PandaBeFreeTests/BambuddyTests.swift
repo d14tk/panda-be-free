@@ -1,0 +1,127 @@
+import Foundation
+@testable import Networking
+import PandaModels
+import Testing
+
+@Suite("Bambuddy QR Codes")
+struct BambuddyQRCodeTests {
+    @Test("API key code contains server and key")
+    func serverCode() throws {
+        let code = "bambuddy://config?v=1&url=http%3A%2F%2F10.0.0.5%3A8000&key=bb_a%2Bb"
+        let url = try #require(URL(string: "http://10.0.0.5:8000"))
+        #expect(BambuddyQRCode(code) == .server(BambuddyServer(url: url, apiKey: "bb_a+b")))
+    }
+
+    @Test("Spool label contains the spool ID")
+    func spoolCode() {
+        #expect(BambuddyQRCode("https://bambuddy.example.com/inventory?spool=42") == .spool(42))
+    }
+
+    @Test("Other codes are rejected", arguments: [
+        "https://example.com", "https://example.com/inventory?spool=0", "https://example.com/shop?spool=3",
+        "bambuddy://config?v=2&url=http%3A%2F%2Fa&key=b", "WIFI:S:net;;", "",
+    ])
+    func otherCodes(code: String) {
+        #expect(BambuddyQRCode(code) == nil)
+    }
+
+    @Test("Typed addresses are completed", arguments: [
+        ("10.0.0.5:8000", "http://10.0.0.5:8000"),
+        ("bambuddy.example.com", "https://bambuddy.example.com"),
+        ("https://bambuddy.example.com/inventory", "https://bambuddy.example.com"),
+    ])
+    func addresses(typed: String, expected: String) {
+        #expect(BambuddyServer(address: typed, apiKey: "k")?.url.absoluteString == expected)
+    }
+}
+
+@Suite("Bambuddy Client")
+struct BambuddyClientTests {
+    private func client(
+        status: Int = 200,
+        body: String,
+        check: @escaping @Sendable (URLRequest) -> Void = { _ in }
+    ) -> BambuddyClient {
+        BambuddyClient(server: BambuddyServer(url: URL(string: "http://10.0.0.5:8000")!, apiKey: "secret")) { request in
+            check(request)
+            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+            return (Data(body.utf8), response)
+        }
+    }
+
+    @Test("Spools are requested with the key and decoded")
+    func spools() async throws {
+        let body = """
+        [{"id": 7, "material": "PLA", "subtype": "Matte", "color_name": null, "rgba": "FF0000FF", "brand": "Bambu Lab",
+          "label_weight": 1000, "core_weight": 250, "weight_used": 850.5, "location_id": 3, "storage_location": "Regal 1",
+          "created_at": "2026-12-01T10:00:00", "updated_at": "2026-12-01T10:00:00", "k_profiles": [], "archived_at": null}]
+        """
+        let spools = try await client(body: body) { request in
+            #expect(request.value(forHTTPHeaderField: "X-API-Key") == "secret")
+            #expect(request.url?.absoluteString == "http://10.0.0.5:8000/api/v1/inventory/spools?include_archived=true")
+        }.spools(includeArchived: true)
+
+        let spool = try #require(spools.first)
+        #expect(spool.materialName == "PLA Matte")
+        #expect(spool.remainingWeight == 149.5)
+        #expect(spool.remainingPercent == 15)
+        #expect(spool.isLow)
+        #expect(spool.matches("bambu regal"))
+        #expect(!spool.matches("bambu petg"))
+    }
+
+    @Test("An update only sends changed fields and clears emptied ones")
+    func updateChanges() throws {
+        let spool = try decode(#"{"id": 1, "material": "PLA", "brand": "X", "label_weight": 1000, "weight_used": 200, "note": "alt"}"#)
+        let original = BambuddySpoolDraft(spool)
+        var draft = original
+        #expect(draft.changes(from: original).isEmpty)
+
+        draft.note = " "
+        draft.remainingWeight = 500
+        #expect(draft.changes(from: original) == ["note": .null, "weight_used": .double(500)])
+    }
+
+    private func decode(_ json: String) throws -> BambuddySpool {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(BambuddySpool.self, from: Data(json.utf8))
+    }
+
+    @Test("Slots of AMS, AMS HT and external spool holder")
+    func slots() async throws {
+        let body = """
+        {"id": 1, "name": "H2C", "connected": true,
+         "ams": [{"id": 1, "tray": [{"id": 2, "tray_type": "PETG", "tray_color": "00FF00FF"}]}, {"id": 128, "tray": [{"id": 0}]}],
+         "vt_tray": [{"id": 254, "tray_type": ""}, {"id": 255}]}
+        """
+        let slots = try await client(body: body).status(printerID: 1).slots
+        #expect(slots.map(\.label) == ["B3", "HT-A", "Ext", "Ext 2"])
+        #expect(slots.map(\.material) == ["PETG", nil, nil, nil])
+        #expect(slots.last?.amsId == 255)
+        #expect(slots.last?.trayId == 1)
+    }
+
+    @Test("Errors of the server", arguments: [
+        (401, #"{"detail": "Invalid"}"#, BambuddyError.unauthorized),
+        (403, "{}", .forbidden),
+        (404, #"{"detail": "Spool not found"}"#, .notFound),
+        (400, #"{"detail": "Cannot assign an archived spool"}"#, .server(400, "Cannot assign an archived spool")),
+        (422, #"{"detail": [{"msg": "Too long"}]}"#, .server(422, "Too long")),
+        (200, "<html></html>", .invalidResponse),
+    ])
+    func errors(status: Int, body: String, expected: BambuddyError) async {
+        await #expect(throws: expected) {
+            try await client(status: status, body: body).spool(id: 1)
+        }
+    }
+
+    @Test("Timestamps without a time zone are UTC")
+    func dates() {
+        let expected = Date(timeIntervalSince1970: 1_798_624_800)
+        #expect(BambuddyDate.parse("2026-12-30T10:00:00") == expected)
+        #expect(BambuddyDate.parse("2026-12-30T10:00:00Z") == expected)
+        #expect(BambuddyDate.parse("2026-12-30T11:00:00+01:00") == expected)
+        #expect(BambuddyDate.parse("2026-12-30T10:00:00.500000") != nil)
+    }
+}
