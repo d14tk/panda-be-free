@@ -62,7 +62,7 @@ struct PrintStateWidgetProvider: AppIntentTimelineProvider {
 // MARK: - Widget Definition
 
 struct PrintStateWidget: Widget {
-    let kind = "PrintStateWidget"
+    let kind = WidgetKind.printState
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: kind, intent: SelectPrinterIntent.self, provider: PrintStateWidgetProvider()) { entry in

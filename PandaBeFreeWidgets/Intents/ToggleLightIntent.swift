@@ -38,8 +38,8 @@ struct ToggleLightIntent: AppIntent {
             serial: printer.serial
         )
 
-        WidgetCenter.shared.reloadTimelines(ofKind: "CameraWidget")
-        WidgetCenter.shared.reloadTimelines(ofKind: "PrinterOverviewWidget")
+        WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.camera)
+        WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.printerOverview)
         return .result()
     }
 }

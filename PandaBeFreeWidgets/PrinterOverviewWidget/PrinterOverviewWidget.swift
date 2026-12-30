@@ -108,7 +108,7 @@ struct PrinterOverviewProvider: AppIntentTimelineProvider {
 // MARK: - Widget Definition
 
 struct PrinterOverviewWidget: Widget {
-    let kind = "PrinterOverviewWidget"
+    let kind = WidgetKind.printerOverview
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: kind, intent: SelectPrinterIntent.self, provider: PrinterOverviewProvider()) { entry in

@@ -68,7 +68,7 @@ struct AMSWidgetProvider: AppIntentTimelineProvider {
 // MARK: - Widget Definition
 
 struct AMSWidget: Widget {
-    let kind = "AMSWidget"
+    let kind = WidgetKind.ams
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: kind, intent: SelectPrinterIntent.self, provider: AMSWidgetProvider()) { entry in

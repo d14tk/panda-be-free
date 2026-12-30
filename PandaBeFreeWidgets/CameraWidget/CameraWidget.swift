@@ -69,7 +69,7 @@ struct CameraWidgetProvider: AppIntentTimelineProvider {
 // MARK: - Widget Definition
 
 struct CameraWidget: Widget {
-    let kind = "CameraWidget"
+    let kind = WidgetKind.camera
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: kind, intent: SelectPrinterIntent.self, provider: CameraWidgetProvider()) { entry in

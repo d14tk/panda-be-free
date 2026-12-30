@@ -1,4 +1,5 @@
 import AppIntents
+import PandaModels
 import WidgetKit
 
 struct RefreshPrinterOverviewWidgetIntent: AppIntent {
@@ -7,7 +8,7 @@ struct RefreshPrinterOverviewWidgetIntent: AppIntent {
 
     /// The reload fetches the printer selected in each widget.
     func perform() async throws -> some IntentResult {
-        WidgetCenter.shared.reloadTimelines(ofKind: "PrinterOverviewWidget")
+        WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.printerOverview)
         return .result()
     }
 }

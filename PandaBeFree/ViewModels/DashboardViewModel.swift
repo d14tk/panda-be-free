@@ -241,8 +241,8 @@ final class DashboardViewModel {
                 // Reload widgets periodically (debounced to every 30s)
                 if self.lastWidgetReload.map({ Date.now.timeIntervalSince($0) > 30 }) ?? true {
                     self.lastWidgetReload = Date.now
-                    WidgetCenter.shared.reloadTimelines(ofKind: "PrintStateWidget")
-                    WidgetCenter.shared.reloadTimelines(ofKind: "AMSWidget")
+                    WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.printState)
+                    WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.ams)
                 }
 
                 // Update Live Activity
@@ -391,8 +391,8 @@ final class DashboardViewModel {
             }
         case .active:
             appLog(.info, category: logCategory, "Scene phase → active (wasConnected: \(wasConnected))")
-            WidgetCenter.shared.reloadTimelines(ofKind: "PrintStateWidget")
-            WidgetCenter.shared.reloadTimelines(ofKind: "AMSWidget")
+            WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.printState)
+            WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.ams)
             // Reconcile notifications and Live Activity from cached state before MQTT reconnects
             if let cached = SharedSettings.cachedPrinterState {
                 let lam = liveActivityManager
