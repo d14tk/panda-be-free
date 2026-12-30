@@ -5,7 +5,7 @@ on:
     inputs:
       runner:
         description: macOS runner label
-        default: macos-26
+        default: macos-26-intel
 
 permissions:
   contents: read
