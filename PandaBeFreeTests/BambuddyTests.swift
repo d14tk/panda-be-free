@@ -88,6 +88,12 @@ struct BambuddyClientTests {
         return try decoder.decode(BambuddySpool.self, from: Data(json.utf8))
     }
 
+    @Test("AMS 3H slots are named like on the server")
+    func rackSlotLabel() {
+        #expect(BambuddySlot.label(amsId: 32, trayId: 0) == "3H-1")
+        #expect(BambuddySlot.label(amsId: 32, trayId: 8) == "3H-9")
+    }
+
     @Test("Slots of AMS, AMS HT and external spool holder")
     func slots() async throws {
         let body = """

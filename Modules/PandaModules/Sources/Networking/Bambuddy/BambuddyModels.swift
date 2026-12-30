@@ -160,13 +160,15 @@ public struct BambuddySlot: Identifiable, Hashable, Sendable {
         Self.label(amsId: amsId, trayId: trayId)
     }
 
-    /// "A2" for an AMS, "HT-A" for an AMS HT, "Ext" for the external spool holder.
+    /// "A2" for an AMS, "3H-1" for an AMS 3H, "HT-A" for an AMS HT, "Ext" for the external spool holder.
     public static func label(amsId: Int, trayId: Int) -> String {
         func letter(_ index: Int) -> String {
             UnicodeScalar(UInt8(65 + min(max(index, 0), 25))).description
         }
         switch amsId {
         case externalUnit: return trayId == 0 ? "Ext" : "Ext \(trayId + 1)"
+        case 32: return "3H-\(trayId + 1)"
+        case 33: return "3P-\(trayId + 1)"
         case 128...: return "HT-\(letter(amsId - 128))"
         default: return "\(letter(amsId))\(trayId + 1)"
         }

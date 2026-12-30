@@ -548,7 +548,7 @@ final class DashboardViewModel {
         let maxTemp = printerState.amsUnits.first(where: { $0.id == amsId })?.amsType?.maxDryingTemp ?? 85
         // Auto-detect preset from first non-empty tray material
         if let unit = printerState.amsUnits.first(where: { $0.id == amsId }),
-           let material = unit.trays.first(where: { !$0.isEmpty })?.materialType,
+           let material = unit.dryingTrays.first(where: { !$0.isEmpty })?.materialType,
            let preset = PrinterCommand.DryingPreset(rawValue: material)
         {
             dryingPreset = preset
@@ -576,18 +576,30 @@ final class DashboardViewModel {
 
     func startDrying() {
         guard let amsId = dryingAmsId else { return }
+        let command: PrinterCommand
+        if amsId == AMSType.rackUnitID {
+            guard let zoneID = printerState.amsUnits.first(where: { $0.id == amsId })?.dryZoneID else { return }
+            command = .startRackDrying(
+                zoneID: zoneID,
+                preset: dryingPreset,
+                temperature: max(45, dryingTemperature),
+                durationMinutes: dryingDurationMinutes
+            )
+        } else {
+            command = .startDrying(
+                amsId: amsId,
+                temperature: max(45, dryingTemperature),
+                durationMinutes: dryingDurationMinutes,
+                rotateTray: dryingRotateTray
+            )
+        }
         dryingCommandTime = Date.now
         commandedDryingState[amsId] = dryingDurationMinutes
         // Optimistically update UI
         if let unit = printerState.amsUnits.first(where: { $0.id == amsId }) {
             unit.dryTimeRemaining = dryingDurationMinutes
         }
-        mqttService.sendCommand(.startDrying(
-            amsId: amsId,
-            temperature: max(45, dryingTemperature),
-            durationMinutes: dryingDurationMinutes,
-            rotateTray: dryingRotateTray
-        ))
+        mqttService.sendCommand(command)
         showDryingSheet = false
     }
 

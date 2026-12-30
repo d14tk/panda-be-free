@@ -9,6 +9,8 @@ public enum PrinterCommand {
     case airductMode(mode: Int)
     case gcodeLine(String)
     case startDrying(amsId: Int, temperature: Int, durationMinutes: Int, rotateTray: Bool)
+    /// AMS 3H: dries the two slots of its drying zone.
+    case startRackDrying(zoneID: Int, preset: DryingPreset, temperature: Int, durationMinutes: Int)
     case stopDrying(amsId: Int)
     case amsFilamentSetting(amsId: Int, trayId: Int, trayInfoIdx: String, trayType: String,
                             trayColor: String, nozzleTempMin: Int, nozzleTempMax: Int)
@@ -46,6 +48,18 @@ public enum PrinterCommand {
             case .tpu: 55
             case .pa: 80
             case .custom: 55
+            }
+        }
+
+        /// Softening temperature of the filament, required by the AMS 3H.
+        var rackCoolingTemperature: Int {
+            switch self {
+            case .pla: 65
+            case .abs: 95
+            case .petg: 75
+            case .tpu: 70
+            case .pa: 150
+            case .custom: 50
             }
         }
 
@@ -127,13 +141,28 @@ public enum PrinterCommand {
                 "mode": 1,
                 "rotate_tray": rotateTray,
             ] as [String: Any]]
+        case let .startRackDrying(zoneID, preset, temperature, durationMinutes):
+            ["print": [
+                "sequence_id": sequenceId,
+                "command": "ams_filament_drying",
+                "ams_id": AMSType.rackUnitID,
+                "zone_id": zoneID,
+                "temp": temperature,
+                "cooling_temp": preset.rackCoolingTemperature,
+                "duration": durationMinutes / 60,
+                "humidity": 0,
+                "mode": 1,
+                "rotate_tray": false,
+                "filament": preset == .custom ? "" : preset.rawValue,
+                "close_power_conflict": false,
+            ] as [String: Any]]
         case let .stopDrying(amsId):
             ["print": [
                 "sequence_id": sequenceId,
                 "command": "ams_filament_drying",
                 "ams_id": amsId,
                 "temp": 0,
-                "cooling_temp": 45,
+                "cooling_temp": amsId == AMSType.rackUnitID ? 0 : 45,
                 "duration": 0,
                 "humidity": 0,
                 "mode": 0,
@@ -141,7 +170,7 @@ public enum PrinterCommand {
             ] as [String: Any]]
         case let .amsFilamentSetting(amsId, trayId, trayInfoIdx, trayType,
                                      trayColor, nozzleTempMin, nozzleTempMax):
-            ["print": [
+            ["print": ([
                 "sequence_id": sequenceId,
                 "command": "ams_filament_setting",
                 "ams_id": amsId,
@@ -151,7 +180,7 @@ public enum PrinterCommand {
                 "tray_color": trayColor,
                 "nozzle_temp_min": nozzleTempMin,
                 "nozzle_temp_max": nozzleTempMax,
-            ] as [String: Any]]
+            ] as [String: Any]).merging(amsId == AMSType.rackUnitID ? ["slot_id": trayId] : [:]) { $1 }]
         case .getVersion:
             ["info": ["sequence_id": sequenceId, "command": "get_version"]]
         case .pushAll:
@@ -173,6 +202,8 @@ public enum PrinterCommand {
         case let .gcodeLine(gcode): "gcode(\(gcode))"
         case let .startDrying(amsId, temperature, durationMinutes, _):
             "startDrying(ams: \(amsId), temp: \(temperature), duration: \(durationMinutes)m)"
+        case let .startRackDrying(zoneID, preset, temperature, durationMinutes):
+            "startRackDrying(zone: \(zoneID), preset: \(preset.rawValue), temp: \(temperature), duration: \(durationMinutes)m)"
         case let .stopDrying(amsId): "stopDrying(ams: \(amsId))"
         case let .amsFilamentSetting(amsId, trayId, _, trayType, _, _, _):
             "amsFilamentSetting(ams: \(amsId), tray: \(trayId), type: \(trayType))"

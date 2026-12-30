@@ -7,14 +7,52 @@ public struct AMSTrayView: View {
     public let isActive: Bool
     public var onTap: (() -> Void)?
 
-    public init(tray: AMSTray, slotLabel: String, isActive: Bool, onTap: (() -> Void)? = nil) {
+    /// Small card with label and material in one line, for many slots in a widget.
+    private let isCompact: Bool
+
+    public init(tray: AMSTray, slotLabel: String, isActive: Bool, isCompact: Bool = false, onTap: (() -> Void)? = nil) {
         self.tray = tray
         self.slotLabel = slotLabel
         self.isActive = isActive
+        self.isCompact = isCompact
         self.onTap = onTap
     }
 
     public var body: some View {
+        Group {
+            if isCompact { compactCard } else { card }
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .accessibilityAddTraits(onTap != nil ? .isButton : [])
+        .onTapGesture { onTap?() }
+    }
+
+    private var compactCard: some View {
+        RoundedRectangle(cornerRadius: 6)
+            .fill(tray.color ?? Color(.systemGray5))
+            .frame(height: 28)
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(isActive ? .blue : Color(.systemGray3), lineWidth: isActive ? 2.5 : 1)
+            )
+            .overlay {
+                HStack(spacing: 3) {
+                    Text(slotLabel)
+                        .fontWeight(.semibold)
+                    if let material = tray.materialType {
+                        Text(material)
+                    }
+                }
+                .font(.caption2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .foregroundStyle(tray.isEmpty ? .secondary : textColor)
+                .padding(.horizontal, 4)
+            }
+    }
+
+    private var card: some View {
         VStack(spacing: 6) {
             // Slot label (A1, A2, etc.)
             Text(slotLabel)
@@ -64,10 +102,6 @@ public struct AMSTrayView: View {
                     }
                 }
         }
-        .frame(maxWidth: .infinity)
-        .contentShape(Rectangle())
-        .accessibilityAddTraits(onTap != nil ? .isButton : [])
-        .onTapGesture { onTap?() }
     }
 
     private var textColor: Color {

@@ -282,6 +282,64 @@ struct AMSTests {
         #expect(tray.globalIndex(amsId: 3) == 14)
     }
 
+    // MARK: - AMS 3H
+
+    /// Shortened status of an H3C
+    private var rackPayload: PandaMQTTPayload? {
+        let filled: [String: Any] = ["tray_type": "PLA", "tray_color": "000000FF", "remain": 61, "state": 283]
+        let trays: [[String: Any]] = (0 ..< 9).map { id in
+            var tray: [String: Any] = id < 2 || id == 8 ? filled : ["state": 160]
+            tray["id"] = "\(id)"
+            return tray
+        }
+        let zones: [[String: Any]] = [
+            ["zone_id": 0, "zone_slots": [5, 7], "humidity_raw": "24", "temp": "28.2", "dry_time": 30],
+            ["zone_id": 1, "zone_slots": [0, 1, 2, 3, 4, 6, 8], "humidity_raw": "33", "temp": "27.7", "dry_time": 0],
+        ]
+        return parsePayload([
+            "ams": [
+                "ams": [[
+                    "id": "32", "info": "240002006", "tray": trays,
+                    "zone_info": zones,
+                ] as [String: Any]],
+                "tray_now": "8",
+                "tray_is_bbl_bits": "30000000",
+            ] as [String: Any]
+        ])
+    }
+
+    @Test("AMS 3H has nine slots with its own numbering")
+    func rackUnit() throws {
+        let state = PrinterState()
+        try state.apply(#require(rackPayload))
+        let unit = try #require(state.amsUnits.first)
+        #expect(unit.amsType == .rack)
+        #expect(unit.trays.map { $0.slotLabel(amsId: unit.id) } == (1...9).map(String.init))
+        #expect(unit.trays.map(\.isEmpty) == [false, false, true, true, true, true, true, true, false])
+        #expect(unit.trays.map(\.isBambuFilament) == [true, true] + Array(repeating: false, count: 7))
+        #expect(state.activeTrayIndex == unit.trays[8].globalIndex(amsId: unit.id))
+        #expect(state.activeTrayIndex == 36)
+    }
+
+    @Test("AMS 3H readings come from its zones")
+    func rackZones() throws {
+        let state = PrinterState()
+        try state.apply(#require(rackPayload))
+        let unit = try #require(state.amsUnits.first)
+        #expect(unit.humidityRaw == 33)
+        #expect(unit.temperature == 27.7)
+        #expect(unit.dryTimeRemaining == 30)
+        #expect(unit.dryZoneID == 0)
+        #expect(unit.canDry)
+        #expect(unit.dryingTrays.map(\.id) == [5, 7])
+    }
+
+    @Test("Slot labels carry the letter of the unit")
+    func slotLabels() {
+        #expect(AMSTray(id: 1).slotLabel(amsId: 0) == "A2")
+        #expect(AMSTray(id: 1).slotLabel(amsId: 3) == "D2")
+    }
+
     // MARK: - AMSType
 
     @Test("AMSType.from(hwVersion:) detects hardware type",
@@ -290,6 +348,7 @@ struct AMSTests {
               ("N3F05", AMSType.pro),
               ("N3F05xxxx", AMSType.pro),
               ("N3S05", AMSType.ht),
+              ("N10A05", AMSType.rack),
               ("", AMSType.standard),
               ("UNKNOWN", AMSType.standard),
           ])

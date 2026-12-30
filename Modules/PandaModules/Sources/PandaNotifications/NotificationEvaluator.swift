@@ -91,7 +91,9 @@ public enum NotificationEvaluator {
                 let fireDate = now.addingTimeInterval(
                     TimeInterval(unit.dryTimeRemaining) * 60
                 )
-                let unitName = if let typeName = unit.amsTypeName {
+                let unitName = if unit.id == AMSType.rackUnitID {
+                    AMSType.rack.displayName
+                } else if let typeName = unit.amsTypeName {
                     "\(typeName) \(unit.id + 1)"
                 } else {
                     "AMS \(unit.id + 1)"

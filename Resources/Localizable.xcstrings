@@ -443,6 +443,16 @@
         }
       }
     },
+    "Dryer slots: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trocknerfächer: %@"
+          }
+        }
+      }
+    },
     "Duration" : {
       "localizations" : {
         "de" : {
