@@ -6,8 +6,8 @@ import SwiftUI
 import WidgetKit
 
 struct DashboardView: View {
-    @Environment(\.scenePhase) private var scenePhase
     @Bindable var viewModel: DashboardViewModel
+    var onConnectionCancelled: () -> Void = {}
     @State private var isFullscreen = false
     @State private var showConnectionError = false
     @State private var connectionErrorMessage = ""
@@ -40,10 +40,7 @@ struct DashboardView: View {
                 }
         }
         .task {
-            await viewModel.connectAll()
-        }
-        .onChange(of: scenePhase) { _, newPhase in
-            viewModel.handleScenePhase(newPhase)
+            await viewModel.connectIfNeeded()
         }
         .fullScreenCover(isPresented: $isFullscreen) {
             FullscreenCameraView(
@@ -60,12 +57,12 @@ struct DashboardView: View {
             }
         }
         .alert("Connection Failed", isPresented: $showConnectionError) {
-            Button("Retry", role: .cancel) {
+            Button("Retry") {
                 viewModel.disconnectAll()
                 Task { await viewModel.connectAll() }
             }
-            Button("Disconnect", role: .destructive) {
-                viewModel.clearConfigAndDisconnect()
+            Button("Cancel", role: .cancel) {
+                onConnectionCancelled()
             }
         } message: {
             Text(connectionErrorMessage)

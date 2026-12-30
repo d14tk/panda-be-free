@@ -30,8 +30,14 @@ struct PandaBeFreeApp: App {
     }
 
     init() {
+        SharedSettings.migrateFromLocalSuite()
         SharedSettings.migrateFromStandardDefaults()
         SharedSettings.migrateToPrinterList()
+    }
+
+    /// Back to the printer list, so another printer can be picked.
+    private func showPrinters() {
+        if SharedSettings.printers.count > 1 { selectedTab = .printers }
     }
 
     var body: some Scene {
@@ -42,7 +48,7 @@ struct PandaBeFreeApp: App {
                         PrintersView(dashboardViewModel: dashboardViewModel, selectedTab: $selectedTab)
                     }
                     Tab("Dashboard", systemImage: SFSymbol.printerFill.rawValue, value: RootTab.dashboard) {
-                        DashboardView(viewModel: dashboardViewModel)
+                        DashboardView(viewModel: dashboardViewModel, onConnectionCancelled: showPrinters)
                     }
                     Tab("Control", systemImage: SFSymbol.gamecontrollerFill.rawValue, value: RootTab.control) {
                         PrinterControlView(
@@ -57,6 +63,7 @@ struct PandaBeFreeApp: App {
                     }
                 }
                 .onNavigationReceive(assign: $selectedTab)
+                .modifier(ConnectionLifecycleModifier(viewModel: dashboardViewModel))
             } else {
                 OnboardingRootView { ip, accessCode, serial, printerModel in
                     await ConnectionTestService.testConnection(

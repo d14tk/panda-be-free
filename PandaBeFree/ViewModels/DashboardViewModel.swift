@@ -279,6 +279,14 @@ final class DashboardViewModel {
         }
     }
 
+    /// Connect unless a connection exists or is being established.
+    func connectIfNeeded() async {
+        switch mqttConnectionState {
+        case .connected, .connecting: return
+        case .disconnected, .error: await connectAll()
+        }
+    }
+
     /// Connect MQTT and camera using config from SharedSettings. Awaits until MQTT reaches connected/error/timeout.
     func connectAll() async {
         let config = PrinterConfig.fromSharedSettings()
@@ -287,7 +295,9 @@ final class DashboardViewModel {
         // Set up stream consumers first so no events are missed
         startStreamsIfNeeded()
 
-        // Then connect
+        // Then connect. Set the state right away: it arrives through the stream with a delay,
+        // and a previous error would end the wait below immediately.
+        mqttConnectionState = .connecting
         mqttService.connect(ip: config.ip, accessCode: config.accessCode, serial: config.serial)
         // Only reconnect camera if not already streaming — avoids killing the
         // shared stream when SwiftUI re-runs .task on tab switches.
@@ -375,10 +385,9 @@ final class DashboardViewModel {
                 }
                 disconnectAll()
                 WidgetCenter.shared.reloadAllTimelines()
-                // Schedule background refresh for Live Activity updates
-                if liveActivityManager.isActivityActive {
-                    AppDelegate.scheduleLiveActivityRefresh()
-                }
+            }
+            if SharedSettings.hasConfiguration {
+                AppDelegate.scheduleBackgroundRefresh()
             }
         case .active:
             appLog(.info, category: logCategory, "Scene phase → active (wasConnected: \(wasConnected))")

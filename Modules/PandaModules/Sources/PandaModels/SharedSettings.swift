@@ -19,12 +19,29 @@ public enum PrinterType: String, CaseIterable, Identifiable, Sendable {
 }
 
 public enum SharedSettings {
-    public static let suiteName: String = {
+    /// App Group from the Info.plist.
+    private static let configuredSuiteName: String = {
         if let groupId = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String, !groupId.isEmpty {
             return groupId
         }
         return "group.com.pandabefree.app"
     }()
+
+    /// App Group shared by app and widgets. Sideloading tools may rename the group along with
+    /// the bundle ID, so the first one this process may actually access is used.
+    public static let suiteName: String = appGroupCandidates(
+        configured: configuredSuiteName,
+        bundleIdentifier: Bundle.main.bundleIdentifier
+    ).first {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil
+    } ?? configuredSuiteName
+
+    static func appGroupCandidates(configured: String, bundleIdentifier: String?) -> [String] {
+        guard var appID = bundleIdentifier else { return [configured] }
+        if appID.hasSuffix(".widgets") { appID.removeLast(".widgets".count) }
+        let renamed = "group.\(appID)"
+        return renamed == configured ? [configured] : [configured, renamed]
+    }
 
     public static var sharedDefaults: UserDefaults? {
         UserDefaults(suiteName: suiteName)
@@ -164,6 +181,26 @@ public enum SharedSettings {
     }
 
     // MARK: - Migration
+
+    /// Installs without App Group access kept the settings in the app's own container.
+    /// Takes them over once the shared container is available.
+    public static func migrateFromLocalSuite() {
+        guard containerURL != nil, let shared = sharedDefaults else { return }
+        let file = URL.libraryDirectory
+            .appending(path: "Preferences/\(configuredSuiteName).plist")
+        importSettings(from: file, into: shared)
+    }
+
+    static func importSettings(from file: URL, into defaults: UserDefaults) {
+        guard defaults.data(forKey: "printers") == nil,
+              (defaults.string(forKey: "printerIP") ?? "").isEmpty,
+              let data = try? Data(contentsOf: file),
+              let values = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        else { return }
+        for (key, value) in values {
+            defaults.set(value, forKey: key)
+        }
+    }
 
     public static func migrateFromStandardDefaults() {
         let standard = UserDefaults.standard
