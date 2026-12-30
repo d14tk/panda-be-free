@@ -4,62 +4,16 @@ import SwiftUI
 
 /// Filament inventory of the connected Bambuddy server.
 struct FilamentView: View {
-    @State private var viewModel = FilamentViewModel()
-    @State private var path: [Int] = []
-    @State private var showSetup = false
-    @State private var showScanner = false
+    @Bindable var viewModel: FilamentViewModel
     @State private var showNewSpool = false
-    @State private var showDisconnectConfirmation = false
 
     var body: some View {
-        NavigationStack(path: $path) {
-            Group {
-                if viewModel.server == nil {
-                    notConnected
-                } else {
-                    spoolList
-                }
-            }
+        spoolList
             .navigationTitle("Filament")
-            .navigationDestination(for: Int.self) { id in
-                SpoolDetailView(viewModel: viewModel, spoolID: id)
+            .task { await viewModel.load() }
+            .sheet(isPresented: $showNewSpool) {
+                SpoolEditView(viewModel: viewModel, original: nil)
             }
-        }
-        .task(id: viewModel.server) {
-            await viewModel.load()
-        }
-        .sheet(isPresented: $showSetup) {
-            BambuddySetupView(viewModel: viewModel)
-        }
-        .sheet(isPresented: $showNewSpool) {
-            SpoolEditView(viewModel: viewModel, original: nil)
-        }
-        .fullScreenCover(isPresented: $showScanner) {
-            QRScannerView(prompt: "Scan the QR code on a spool label.") { code in
-                guard case let .spool(id) = BambuddyQRCode(code) else { return false }
-                path = [id]
-                return true
-            }
-        }
-        .confirmationDialog("Disconnect from Bambuddy?", isPresented: $showDisconnectConfirmation, titleVisibility: .visible) {
-            Button("Disconnect", role: .destructive) { viewModel.disconnect() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Address and API key are removed from this iPhone. The inventory on the server stays unchanged.")
-        }
-    }
-
-    // MARK: - Not Connected
-
-    private var notConnected: some View {
-        ContentUnavailableView {
-            Label("Bambuddy Server", systemImage: "server.rack")
-        } description: {
-            Text("Connect your Bambuddy server to manage your filament spools.")
-        } actions: {
-            Button("Connect") { showSetup = true }
-                .buttonStyle(.borderedProminent)
-        }
     }
 
     // MARK: - List
@@ -72,7 +26,7 @@ struct FilamentView: View {
                     .foregroundStyle(.orange)
             }
             ForEach(viewModel.visibleSpools) { spool in
-                NavigationLink(value: spool.id) {
+                NavigationLink(value: BambuddyRoute.spool(spool.id)) {
                     SpoolRow(spool: spool, slot: viewModel.assignment(of: spool.id))
                 }
             }
@@ -91,9 +45,8 @@ struct FilamentView: View {
         .searchable(text: $viewModel.search)
         .refreshable { await viewModel.load() }
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) { optionsMenu }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("Scan QR Code", systemImage: "qrcode.viewfinder") { showScanner = true }
+                optionsMenu
                 Button("Add Spool", systemImage: "plus") { showNewSpool = true }
             }
         }
@@ -117,12 +70,6 @@ struct FilamentView: View {
             .pickerStyle(.menu)
 
             Toggle("Show Archived", isOn: $viewModel.showArchived)
-
-            Divider()
-
-            Button("Disconnect from Bambuddy", systemImage: "xmark.circle", role: .destructive) {
-                showDisconnectConfirmation = true
-            }
         }
     }
 }
@@ -200,8 +147,4 @@ struct SpoolColorView: View {
                 }
             }
     }
-}
-
-#Preview {
-    FilamentView()
 }

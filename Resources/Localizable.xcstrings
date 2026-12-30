@@ -11,6 +11,26 @@
         }
       }
     },
+    "%@ is stopped on %@. This can't be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ wird auf %2$@ gestoppt. Das lässt sich nicht rückgängig machen."
+          }
+        }
+      }
+    },
+    "%@ starts on %@ as soon as the printer is free. Make sure the build plate is empty." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ startet auf %2$@, sobald der Drucker frei ist. Stell sicher, dass die Druckplatte leer ist."
+          }
+        }
+      }
+    },
     "%@ will be removed from the app." : {
       "localizations" : {
         "de" : {
@@ -53,6 +73,16 @@
         }
       }
     },
+    "Add" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hinzufügen"
+          }
+        }
+      }
+    },
     "Add Printer" : {
       "localizations" : {
         "de" : {
@@ -79,6 +109,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Adresse und API-Key werden von diesem iPhone entfernt. Das Inventar auf dem Server bleibt unverändert."
+          }
+        }
+      }
+    },
+    "Adds the print to the queue." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fügt den Druck zur Warteschlange hinzu."
           }
         }
       }
@@ -123,12 +163,32 @@
         }
       }
     },
+    "Archive" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archiv"
+          }
+        }
+      }
+    },
     "Archive Spool" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spule archivieren"
+          }
+        }
+      }
+    },
+    "Archived" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archiviert"
           }
         }
       }
@@ -173,12 +233,32 @@
         }
       }
     },
+    "Cancelled" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abgebrochen"
+          }
+        }
+      }
+    },
     "Change Slot" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fach wechseln"
+          }
+        }
+      }
+    },
+    "Choose" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auswählen"
           }
         }
       }
@@ -203,6 +283,16 @@
         }
       }
     },
+    "Completed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abgeschlossen"
+          }
+        }
+      }
+    },
     "Connect" : {
       "localizations" : {
         "de" : {
@@ -213,12 +303,12 @@
         }
       }
     },
-    "Connect your Bambuddy server to manage your filament spools." : {
+    "Connect your Bambuddy server to manage filament, print queue, archive and projects." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verbinde deinen Bambuddy-Server, um deine Filamentspulen zu verwalten."
+            "value" : "Verbinde deinen Bambuddy-Server für Filament, Warteschlange, Archiv und Projekte."
           }
         }
       }
@@ -233,6 +323,16 @@
         }
       }
     },
+    "Cost" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kosten"
+          }
+        }
+      }
+    },
     "Cost per kg" : {
       "localizations" : {
         "de" : {
@@ -243,12 +343,42 @@
         }
       }
     },
+    "Date" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datum"
+          }
+        }
+      }
+    },
     "Delete" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Löschen"
+          }
+        }
+      }
+    },
+    "Delete from Archive" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus dem Archiv löschen"
+          }
+        }
+      }
+    },
+    "Delete from Archive?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus dem Archiv löschen?"
           }
         }
       }
@@ -269,6 +399,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spule löschen?"
+          }
+        }
+      }
+    },
+    "Description" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beschreibung"
           }
         }
       }
@@ -299,6 +439,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Von Bambuddy trennen?"
+          }
+        }
+      }
+    },
+    "Duration" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dauer"
           }
         }
       }
@@ -343,6 +493,36 @@
         }
       }
     },
+    "Failed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fehlgeschlagen"
+          }
+        }
+      }
+    },
+    "Favorite" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favorit"
+          }
+        }
+      }
+    },
+    "Finished" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beendet"
+          }
+        }
+      }
+    },
     "Full Spool" : {
       "localizations" : {
         "de" : {
@@ -359,6 +539,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Öffne in Bambuddy die Einstellungen, dann API Keys, und lege einen Key an. Der danach angezeigte QR-Code enthält Adresse und Key."
+          }
+        }
+      }
+    },
+    "Layer Height" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schichthöhe"
           }
         }
       }
@@ -383,6 +573,16 @@
         }
       }
     },
+    "Loading Failed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laden fehlgeschlagen"
+          }
+        }
+      }
+    },
     "Material" : {
       "localizations" : {
         "de" : {
@@ -403,12 +603,42 @@
         }
       }
     },
+    "New Project" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neues Projekt"
+          }
+        }
+      }
+    },
     "Newest" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neueste"
+          }
+        }
+      }
+    },
+    "No Prints Found" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Drucke gefunden"
+          }
+        }
+      }
+    },
+    "No Projects" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Projekte"
           }
         }
       }
@@ -483,6 +713,56 @@
         }
       }
     },
+    "Parts List" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teileliste"
+          }
+        }
+      }
+    },
+    "Print" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druck"
+          }
+        }
+      }
+    },
+    "Print Again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut drucken"
+          }
+        }
+      }
+    },
+    "Print Queue" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warteschlange"
+          }
+        }
+      }
+    },
+    "Print Time" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druckzeit"
+          }
+        }
+      }
+    },
     "Printer" : {
       "localizations" : {
         "de" : {
@@ -513,6 +793,66 @@
         }
       }
     },
+    "Printing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druckt"
+          }
+        }
+      }
+    },
+    "Prints" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drucke"
+          }
+        }
+      }
+    },
+    "Progress" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortschritt"
+          }
+        }
+      }
+    },
+    "Project" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projekt"
+          }
+        }
+      }
+    },
+    "Projects" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projekte"
+          }
+        }
+      }
+    },
+    "Queue Is Empty" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warteschlange ist leer"
+          }
+        }
+      }
+    },
     "Remaining" : {
       "localizations" : {
         "de" : {
@@ -529,6 +869,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Entfernen"
+          }
+        }
+      }
+    },
+    "Remove from Queue" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus der Warteschlange entfernen"
+          }
+        }
+      }
+    },
+    "Remove from Queue?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus der Warteschlange entfernen?"
           }
         }
       }
@@ -603,6 +963,16 @@
         }
       }
     },
+    "Scan Spool Label" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spulenetikett scannen"
+          }
+        }
+      }
+    },
     "Scan the QR code of the API key." : {
       "localizations" : {
         "de" : {
@@ -653,6 +1023,16 @@
         }
       }
     },
+    "Sliced for %@. Only choose a matching printer." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gesliced für %@. Wähle nur einen passenden Drucker."
+          }
+        }
+      }
+    },
     "Sort By" : {
       "localizations" : {
         "de" : {
@@ -673,12 +1053,92 @@
         }
       }
     },
+    "Start Anyway" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trotzdem starten"
+          }
+        }
+      }
+    },
+    "Start Anyway?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trotzdem starten?"
+          }
+        }
+      }
+    },
+    "Start Automatically" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatisch starten"
+          }
+        }
+      }
+    },
+    "Start Print" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druck starten"
+          }
+        }
+      }
+    },
+    "Start Print?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druck starten?"
+          }
+        }
+      }
+    },
+    "Statistics" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statistik"
+          }
+        }
+      }
+    },
+    "Status" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status"
+          }
+        }
+      }
+    },
     "Storage Location" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lagerplatz"
+          }
+        }
+      }
+    },
+    "Tags" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlagwörter"
           }
         }
       }
@@ -699,6 +1159,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der API-Key wurde abgelehnt."
+          }
+        }
+      }
+    },
+    "The filament for %@ is missing or not sufficient. Server: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Filament für %1$@ fehlt oder reicht nicht. Server: %2$@"
+          }
+        }
+      }
+    },
+    "The print and its file are deleted from the Bambuddy server." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Druck und seine Datei werden vom Bambuddy-Server gelöscht."
+          }
+        }
+      }
+    },
+    "The print starts without further confirmation as soon as the printer is free. Make sure the build plate is empty." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Druck startet ohne weitere Rückfrage, sobald der Drucker frei ist. Stell sicher, dass die Druckplatte leer ist."
+          }
+        }
+      }
+    },
+    "The print waits in the queue until you start it there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Druck wartet in der Warteschlange, bis du ihn dort startest."
           }
         }
       }
@@ -763,6 +1263,16 @@
         }
       }
     },
+    "Unknown" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unbekannt"
+          }
+        }
+      }
+    },
     "Unknown Print" : {
       "localizations" : {
         "de" : {
@@ -779,6 +1289,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verbrauch"
+          }
+        }
+      }
+    },
+    "Waiting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet"
           }
         }
       }

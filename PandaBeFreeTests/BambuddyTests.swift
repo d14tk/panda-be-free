@@ -116,6 +116,42 @@ struct BambuddyClientTests {
         }
     }
 
+    @Test("Reprints wait for release unless requested otherwise", arguments: [true, false])
+    func enqueue(startAutomatically: Bool) async throws {
+        let item = try await client(body: #"{"id": 5, "position": 1, "status": "pending", "manual_start": true}"#) { request in
+            let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+            #expect(body?["archive_id"] as? Int == 3)
+            #expect(body?["printer_id"] as? Int == 2)
+            #expect(body?["manual_start"] as? Bool == !startAutomatically)
+        }.enqueue(archiveID: 3, printerID: 2, startAutomatically: startAutomatically)
+        #expect(item.needsRelease)
+    }
+
+    @Test("Reordering keeps the used positions")
+    func reorder() async throws {
+        let items = try await client(body: """
+        [{"id": 1, "position": 4, "status": "pending"}, {"id": 2, "position": 9, "status": "pending"}]
+        """).queue()
+        try await client(body: "{}") { request in
+            let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: [[String: Int]]]
+            #expect(body == ["items": [["id": 2, "position": 4], ["id": 1, "position": 9]]])
+        }.reorderQueue(items.reversed())
+    }
+
+    @Test("Archive falls back to file name and estimated time")
+    func archive() async throws {
+        let body = """
+        [{"id": 1, "filename": "a.3mf", "print_name": "", "status": "aborted", "print_time_seconds": 60, "is_favorite": false,
+          "created_at": "2026-12-30T10:00:00"}]
+        """
+        let archives = try await client(body: body).archives(limit: 1, offset: 0)
+        let archive = try #require(archives.first)
+        #expect(archive.title == "a.3mf")
+        #expect(archive.duration == 60)
+        #expect(archive.outcome == .cancelled)
+        #expect(archive.date != nil)
+    }
+
     @Test("Timestamps without a time zone are UTC")
     func dates() {
         let expected = Date(timeIntervalSince1970: 1_798_624_800)

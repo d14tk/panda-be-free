@@ -17,7 +17,6 @@ final class FilamentViewModel {
         }
     }
 
-    private(set) var server: BambuddyServer?
     private(set) var spools: [BambuddySpool] = []
     private(set) var locations: [BambuddyLocation] = []
     private(set) var assignments: [BambuddyAssignment] = []
@@ -30,18 +29,14 @@ final class FilamentViewModel {
     var sorting = Sorting.newest
     var showArchived = false
 
-    private let makeClient: (BambuddyServer) -> BambuddyClient
+    private let session: BambuddySession
 
-    init(
-        server: BambuddyServer? = BambuddyServer.saved,
-        makeClient: @escaping (BambuddyServer) -> BambuddyClient = { BambuddyClient(server: $0) }
-    ) {
-        self.server = server
-        self.makeClient = makeClient
+    init(session: BambuddySession) {
+        self.session = session
     }
 
     var client: BambuddyClient? {
-        server.map(makeClient)
+        session.client
     }
 
     var materials: [String] {
@@ -69,26 +64,15 @@ final class FilamentViewModel {
         assignments.first { $0.spoolId == spoolID }
     }
 
-    // MARK: - Server
-
-    /// Saves the server after a successful request.
-    func connect(to newServer: BambuddyServer) async throws {
-        let client = makeClient(newServer)
-        spools = try await client.spools(includeArchived: true)
-        BambuddyServer.saved = newServer
-        server = newServer
-        appLog(.info, category: logCategory, "Connected, \(spools.count) spools")
-        await load()
-    }
-
-    func disconnect() {
-        BambuddyServer.saved = nil
-        server = nil
+    /// Forget everything of the previous server.
+    func reset() {
         spools = []
         locations = []
         assignments = []
         hasLoaded = false
         errorMessage = nil
+        search = ""
+        material = nil
     }
 
     // MARK: - Loading

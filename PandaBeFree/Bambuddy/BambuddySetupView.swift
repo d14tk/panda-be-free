@@ -5,7 +5,7 @@ import SwiftUI
 /// Connects the app to a Bambuddy server with an API key.
 struct BambuddySetupView: View {
     @Environment(\.dismiss) private var dismiss
-    let viewModel: FilamentViewModel
+    let session: BambuddySession
 
     @State private var address = ""
     @State private var apiKey = ""
@@ -80,7 +80,7 @@ struct BambuddySetupView: View {
         errorMessage = nil
         Task {
             do {
-                try await viewModel.connect(to: server)
+                try await session.connect(to: server)
                 dismiss()
             } catch {
                 errorMessage = error.localizedDescription

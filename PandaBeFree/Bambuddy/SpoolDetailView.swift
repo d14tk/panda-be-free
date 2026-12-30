@@ -37,15 +37,7 @@ struct SpoolDetailView: View {
                 usage = await (try? client.usage(spoolID: spoolID)) ?? []
             }
         }
-        .alert("Action Failed", isPresented: hasError) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(verbatim: errorMessage ?? "")
-        }
-    }
-
-    private var hasError: Binding<Bool> {
-        Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
+        .errorAlert($errorMessage)
     }
 
     private func content(_ spool: BambuddySpool) -> some View {

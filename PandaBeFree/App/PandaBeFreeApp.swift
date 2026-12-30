@@ -10,7 +10,7 @@ enum RootTab: Hashable {
     case printers
     case dashboard
     case control
-    case filament
+    case bambuddy
     case more
 }
 
@@ -59,8 +59,8 @@ struct PandaBeFreeApp: App {
                             printerState: dashboardViewModel.printerState
                         )
                     }
-                    Tab("Filament", systemImage: SFSymbol.circleCircleFill.rawValue, value: RootTab.filament) {
-                        FilamentView()
+                    Tab("Bambuddy", systemImage: SFSymbol.serverRack.rawValue, value: RootTab.bambuddy) {
+                        BambuddyHomeView()
                     }
                     Tab("More", systemImage: SFSymbol.ellipsisCircle.rawValue, value: RootTab.more) {
                         MoreView()

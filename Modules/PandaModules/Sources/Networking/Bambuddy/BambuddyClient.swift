@@ -24,7 +24,7 @@ public enum BambuddyError: LocalizedError, Equatable {
     }
 }
 
-/// REST client for the inventory of a Bambuddy server.
+/// REST client for a Bambuddy server.
 public struct BambuddyClient: Sendable {
     public typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
@@ -111,15 +111,15 @@ public struct BambuddyClient: Sendable {
 
     // MARK: - Requests
 
-    private func get<T: Decodable>(_ path: String, query: [String: String] = [:]) async throws -> T {
+    func get<T: Decodable>(_ path: String, query: [String: String] = [:]) async throws -> T {
         try await decode(request("GET", path, query: query))
     }
 
-    private func send<T: Decodable>(_ method: String, _ path: String, body: [String: BambuddyValue]) async throws -> T {
-        try await decode(request(method, path, body: body))
+    func send<T: Decodable>(_ method: String, _ path: String, body: [String: BambuddyValue]) async throws -> T {
+        try await decode(request(method, path, bodyData: JSONEncoder().encode(body)))
     }
 
-    private func decode<T: Decodable>(_ data: Data) throws -> T {
+    func decode<T: Decodable>(_ data: Data) throws -> T {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         do {
@@ -130,11 +130,11 @@ public struct BambuddyClient: Sendable {
     }
 
     @discardableResult
-    private func request(
+    func request(
         _ method: String,
         _ path: String,
         query: [String: String] = [:],
-        body: [String: BambuddyValue]? = nil
+        bodyData: Data? = nil
     ) async throws -> Data {
         var url = server.url.appending(path: "api/v1/\(path)")
         if !query.isEmpty {
@@ -144,9 +144,9 @@ public struct BambuddyClient: Sendable {
         request.httpMethod = method
         request.setValue(server.apiKey, forHTTPHeaderField: "X-API-Key")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if let body {
+        if let bodyData {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(body)
+            request.httpBody = bodyData
         }
 
         let data: Data
