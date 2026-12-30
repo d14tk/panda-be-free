@@ -5,6 +5,9 @@ import SwiftUI
 enum BambuddyRoute: Hashable {
     case filament
     case spool(Int)
+    case library
+    case folder(BambuddyFolder)
+    case file(BambuddyFile)
     case queue
     case archives
     case archive(BambuddyArchive)
@@ -68,6 +71,9 @@ struct BambuddyHomeView: View {
         switch route {
         case .filament: FilamentView(viewModel: filament)
         case let .spool(id): SpoolDetailView(viewModel: filament, spoolID: id)
+        case .library: LibraryView(session: session)
+        case let .folder(folder): LibraryView(session: session, folder: folder)
+        case let .file(file): FileDetailView(session: session, file: file)
         case .queue: QueueView(session: session)
         case .archives: ArchiveListView(session: session)
         case let .archive(archive): ArchiveDetailView(session: session, archive: archive)
@@ -80,7 +86,7 @@ struct BambuddyHomeView: View {
         ContentUnavailableView {
             Label("Bambuddy Server", systemImage: "server.rack")
         } description: {
-            Text("Connect your Bambuddy server to manage filament, print queue, archive and projects.")
+            Text("Connect your Bambuddy server to manage filament, models, print queue, archive and projects.")
         } actions: {
             Button("Connect") { showSetup = true }
                 .buttonStyle(.borderedProminent)
@@ -92,6 +98,9 @@ struct BambuddyHomeView: View {
             Section {
                 NavigationLink(value: BambuddyRoute.filament) {
                     Label("Filament", systemImage: "circle.circle.fill")
+                }
+                NavigationLink(value: BambuddyRoute.library) {
+                    Label("Models", systemImage: "cube.fill")
                 }
                 NavigationLink(value: BambuddyRoute.queue) {
                     Label("Print Queue", systemImage: "list.number")
@@ -123,14 +132,15 @@ struct BambuddyHomeView: View {
 
 // MARK: - Shared Views
 
-/// Preview image of an archive.
-struct ArchiveThumbnail: View {
+/// Preview image of an archived print or a library file.
+struct BambuddyThumbnail: View {
     let session: BambuddySession
-    let archive: BambuddyArchive
+    let source: BambuddyPrintSource
+    let isAvailable: Bool
 
     @State private var image: UIImage?
 
-    private static let cache = NSCache<NSNumber, UIImage>()
+    private static let cache = NSCache<NSString, UIImage>()
 
     var body: some View {
         RoundedRectangle(cornerRadius: 8)
@@ -146,18 +156,21 @@ struct ArchiveThumbnail: View {
                 }
             }
             .clipShape(.rect(cornerRadius: 8))
-            .task(id: archive.id) { await load() }
+            .task(id: source) { await load() }
     }
 
     private func load() async {
-        let key = NSNumber(value: archive.id)
+        guard isAvailable, let client = session.client else { return }
+        let key = "\(source)" as NSString
         if let cached = Self.cache.object(forKey: key) {
             image = cached
             return
         }
-        guard archive.thumbnailPath != nil,
-              let data = try? await session.client?.thumbnail(archiveID: archive.id),
-              let loaded = UIImage(data: data) else { return }
+        let data: Data? = switch source {
+        case let .archive(id): try? await client.thumbnail(archiveID: id)
+        case let .file(id): try? await client.thumbnail(fileID: id)
+        }
+        guard let data, let loaded = UIImage(data: data) else { return }
         Self.cache.setObject(loaded, forKey: key)
         image = loaded
     }

@@ -129,8 +129,32 @@ struct BambuddyClientTests {
             #expect(body?["archive_id"] as? Int == 3)
             #expect(body?["printer_id"] as? Int == 2)
             #expect(body?["manual_start"] as? Bool == !startAutomatically)
-        }.enqueue(archiveID: 3, printerID: 2, startAutomatically: startAutomatically)
+        }.enqueue(.archive(3), printerID: 2, startAutomatically: startAutomatically)
         #expect(item.needsRelease)
+    }
+
+    @Test("A library file is printed with its plate")
+    func enqueueFile() async throws {
+        _ = try await client(body: #"{"id": 5, "position": 1, "status": "pending", "manual_start": true}"#) { request in
+            let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+            #expect(body?["library_file_id"] as? Int == 7)
+            #expect(body?["plate_id"] as? Int == 2)
+            #expect(body?["archive_id"] == nil)
+            #expect(body?["manual_start"] as? Bool == true)
+        }.enqueue(.file(7), plate: 2, printerID: 1, startAutomatically: false)
+    }
+
+    @Test("Only sliced library files are printable")
+    func library() async throws {
+        let body = """
+        [{"id": 1, "filename": "a.stl", "file_size": 10, "print_count": 0, "created_at": "2026-12-30T10:00:00"},
+         {"id": 2, "filename": "b.gcode.3mf", "file_size": 10, "print_count": 1, "created_at": "2026-12-30T10:00:00"},
+         {"id": 3, "filename": "c.3mf", "file_size": 10, "print_count": 0, "created_at": "2026-12-30T10:00:00", "print_name": "C"},
+         {"id": 4, "filename": "d.3mf", "file_size": 10, "print_count": 0, "created_at": "2026-12-30T10:00:00", "print_time_seconds": 60}]
+        """
+        let files = try await client(body: body).files(folderID: nil)
+        #expect(files.map(\.isPrintable) == [false, true, false, true])
+        #expect(files.map(\.title) == ["a.stl", "b.gcode.3mf", "C", "d.3mf"])
     }
 
     @Test("Reordering keeps the used positions")

@@ -303,12 +303,12 @@
         }
       }
     },
-    "Connect your Bambuddy server to manage filament, print queue, archive and projects." : {
+    "Connect your Bambuddy server to manage filament, models, print queue, archive and projects." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verbinde deinen Bambuddy-Server für Filament, Warteschlange, Archiv und Projekte."
+            "value" : "Verbinde deinen Bambuddy-Server für Filament, Modelle, Warteschlange, Archiv und Projekte."
           }
         }
       }
@@ -523,12 +523,52 @@
         }
       }
     },
+    "File" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei"
+          }
+        }
+      }
+    },
+    "Files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien"
+          }
+        }
+      }
+    },
     "Finished" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Beendet"
+          }
+        }
+      }
+    },
+    "Folder" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordner"
+          }
+        }
+      }
+    },
+    "Folders" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordner"
           }
         }
       }
@@ -603,6 +643,26 @@
         }
       }
     },
+    "Model" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modell"
+          }
+        }
+      }
+    },
+    "Models" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelle"
+          }
+        }
+      }
+    },
     "Name" : {
       "localizations" : {
         "de" : {
@@ -629,6 +689,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neueste"
+          }
+        }
+      }
+    },
+    "No Models Found" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Modelle gefunden"
           }
         }
       }
@@ -729,6 +799,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Teileliste"
+          }
+        }
+      }
+    },
+    "Plate" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druckplatte"
           }
         }
       }
@@ -1003,6 +1083,16 @@
         }
       }
     },
+    "Search All Folders" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Ordner durchsuchen"
+          }
+        }
+      }
+    },
     "Select Printer" : {
       "localizations" : {
         "de" : {
@@ -1029,6 +1119,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Archivierte anzeigen"
+          }
+        }
+      }
+    },
+    "Size" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größe"
           }
         }
       }
@@ -1229,6 +1329,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auf diesem Server gibt es keine Spule #%lld."
+          }
+        }
+      }
+    },
+    "This file has not been sliced yet and can't be printed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Datei ist noch nicht gesliced und lässt sich nicht drucken."
           }
         }
       }

@@ -42,15 +42,6 @@ public extension BambuddyClient {
         return page.items
     }
 
-    /// - Parameter startAutomatically: If false, the job waits until it is released with `startQueueItem`.
-    func enqueue(archiveID: Int, printerID: Int, startAutomatically: Bool) async throws -> BambuddyQueueItem {
-        try await send("POST", "queue/", body: [
-            "archive_id": .int(archiveID),
-            "printer_id": .int(printerID),
-            "manual_start": .bool(!startAutomatically),
-        ])
-    }
-
     /// Releases a waiting job. Throws `conflict` if the filament is insufficient or missing,
     /// unless the check is skipped.
     func startQueueItem(id: Int, skipFilamentCheck: Bool) async throws {

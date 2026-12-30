@@ -82,7 +82,7 @@ struct ArchiveRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ArchiveThumbnail(session: session, archive: archive)
+            BambuddyThumbnail(session: session, source: .archive(archive.id), isAvailable: archive.thumbnailPath != nil)
                 .frame(width: 52, height: 52)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: archive.title)
@@ -132,7 +132,7 @@ struct ArchiveDetailView: View {
     var body: some View {
         List {
             Section {
-                ArchiveThumbnail(session: session, archive: archive)
+                BambuddyThumbnail(session: session, source: .archive(archive.id), isAvailable: archive.thumbnailPath != nil)
                     .frame(maxWidth: .infinity)
                     .frame(height: 220)
                     .listRowInsets(EdgeInsets())
@@ -198,7 +198,13 @@ struct ArchiveDetailView: View {
             projects = await (try? session.client?.projects().filter(\.isActive)) ?? []
         }
         .sheet(isPresented: $showEnqueue) {
-            EnqueueView(session: session, archive: archive)
+            EnqueueView(
+                session: session,
+                source: .archive(archive.id),
+                title: archive.title,
+                slicedForModel: archive.slicedForModel,
+                preferredPrinterID: archive.printerId
+            )
         }
         .confirmationDialog("Delete from Archive?", isPresented: $showDeleteConfirmation, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
@@ -239,91 +245,6 @@ struct ArchiveDetailView: View {
                 errorMessage = error.localizedDescription
             }
             isWorking = false
-        }
-    }
-}
-
-// MARK: - Print Again
-
-private struct EnqueueView: View {
-    @Environment(\.dismiss) private var dismiss
-    let session: BambuddySession
-    let archive: BambuddyArchive
-
-    @State private var printerID: Int?
-    @State private var startAutomatically = false
-    @State private var isSending = false
-    @State private var errorMessage: String?
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Text(verbatim: archive.title)
-                    Picker("Printer", selection: $printerID) {
-                        Text("Choose").tag(Int?.none)
-                        ForEach(session.printers) { printer in
-                            Text(verbatim: printer.name).tag(Int?.some(printer.id))
-                        }
-                    }
-                } footer: {
-                    if let model = archive.slicedForModel {
-                        Text("Sliced for \(model). Only choose a matching printer.")
-                    }
-                }
-
-                Section {
-                    Toggle("Start Automatically", isOn: $startAutomatically)
-                } footer: {
-                    if startAutomatically {
-                        Text("The print starts without further confirmation as soon as the printer is free. Make sure the build plate is empty.")
-                            .foregroundStyle(.orange)
-                    } else {
-                        Text("The print waits in the queue until you start it there.")
-                    }
-                }
-
-                if let errorMessage {
-                    Text(verbatim: errorMessage)
-                        .foregroundStyle(.red)
-                }
-            }
-            .navigationTitle("Print Again")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if isSending {
-                        ProgressView()
-                    } else {
-                        Button("Add") { send() }
-                            .disabled(printerID == nil)
-                    }
-                }
-            }
-            .task {
-                await session.loadPrinters()
-                if printerID == nil, session.printers.contains(where: { $0.id == archive.printerId }) {
-                    printerID = archive.printerId
-                }
-            }
-            .interactiveDismissDisabled(isSending)
-        }
-    }
-
-    private func send() {
-        guard let client = session.client, let printerID else { return }
-        isSending = true
-        Task {
-            do {
-                _ = try await client.enqueue(archiveID: archive.id, printerID: printerID, startAutomatically: startAutomatically)
-                dismiss()
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-            isSending = false
         }
     }
 }
