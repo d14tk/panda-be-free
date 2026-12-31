@@ -182,6 +182,57 @@ struct BambuddyClientTests {
         #expect(archive.date != nil)
     }
 
+    @Test("Virtual printers prefer the address slicers use")
+    func virtualPrinters() async throws {
+        let body = """
+        {"printers": [
+          {"id": 1, "name": "H2C", "enabled": true, "mode": "proxy", "model_name": "H2C", "serial": "X", "target_printer_id": 2,
+           "bind_ip": "10.1.1.141", "remote_interface_ip": null, "access_code_set": true, "status": {"running": true, "pending_files": 0, "proxy": {"a": 1}}},
+          {"id": 2, "name": "B", "enabled": false, "mode": "queue", "bind_ip": "10.0.0.1", "remote_interface_ip": "10.0.0.2", "status": {"running": false}}
+        ], "models": {"O1C": "H2C"}}
+        """
+        let printers = try await client(body: body).virtualPrinters()
+        #expect(printers.map(\.address) == ["10.1.1.141", "10.0.0.2"])
+        #expect(printers.map(\.status.running) == [true, false])
+    }
+
+    @Test("Maintenance uses the unit of the task")
+    func maintenance() async throws {
+        func item(_ id: Int, _ name: String, _ fields: String) -> String {
+            """
+            {"id": \(id), "printer_id": 1, "maintenance_type_name": "\(name)", "maintenance_type_wiki_url": null, "last_performed_at": null, \(fields)}
+            """
+        }
+        let body = """
+        [{"printer_id": 1, "printer_name": "H3C", "total_print_hours": 12.5, "due_count": 1, "warning_count": 0, "maintenance_items": [
+          \(item(1, "A", #""enabled": true, "interval_hours": 100, "interval_type": "hours", "hours_until_due": 25, "is_due": false, "is_warning": false"#)),
+          \(item(2, "B", #""enabled": true, "interval_hours": 30, "interval_type": "days", "hours_until_due": 0, "days_until_due": -3, "is_due": true, "is_warning": false"#)),
+          \(item(3, "C", #""enabled": false, "interval_hours": 10, "interval_type": "prints", "hours_until_due": 0, "count_until_due": 4, "is_due": true, "is_warning": false"#))
+        ]}]
+        """
+        let items = try await client(body: body).maintenance()[0].sortedItems
+        #expect(items.map(\.name) == ["B", "A", "C"])
+        #expect(items.map(\.remaining) == [-3, 25, 4])
+        #expect(items.map(\.progress) == [1, 0.75, 0.6])
+    }
+
+    @Test("Statistics name printers and ignore cancelled prints in the success rate")
+    func statistics() async throws {
+        let body = """
+        {"total_prints": 10, "successful_prints": 6, "failed_prints": 2, "cancelled_prints": 2, "total_print_time_hours": 5.5,
+         "total_filament_grams": 1200, "total_cost": 24.5, "prints_by_filament_type": {"PLA": 7, "PETG": 3},
+         "prints_by_printer": {"1": 4, "2": 6}, "printer_names": {"2": "H2C"}}
+        """
+        let start = try #require(ISO8601DateFormatter().date(from: "2026-12-30T23:30:00Z"))
+        let zone = try #require(TimeZone(identifier: "Europe/Berlin"))
+        let statistics = try await client(body: body) { request in
+            #expect(request.url?.query()?.contains("date_from=2026-12-31") == true)
+        }.statistics(from: start, timeZone: zone)
+        #expect(statistics.successRate == 0.75)
+        #expect(statistics.filamentTypes.map(\.name) == ["PLA", "PETG"])
+        #expect(statistics.printers.map(\.name) == ["H2C", "#1"])
+    }
+
     @Test("Timestamps without a time zone are UTC")
     func dates() {
         let expected = Date(timeIntervalSince1970: 1_798_624_800)

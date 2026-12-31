@@ -13,6 +13,10 @@ enum BambuddyRoute: Hashable {
     case archive(BambuddyArchive)
     case projects
     case project(id: Int, name: String)
+    case virtualPrinters
+    case virtualPrinter(BambuddyVirtualPrinter)
+    case maintenance
+    case statistics
 }
 
 /// Entry to everything the app offers with a Bambuddy server.
@@ -79,6 +83,10 @@ struct BambuddyHomeView: View {
         case let .archive(archive): ArchiveDetailView(session: session, archive: archive)
         case .projects: ProjectListView(session: session)
         case let .project(id, name): ProjectDetailView(session: session, projectID: id, name: name)
+        case .virtualPrinters: VirtualPrinterListView(session: session)
+        case let .virtualPrinter(printer): VirtualPrinterDetailView(session: session, printer: printer)
+        case .maintenance: MaintenanceView(session: session)
+        case .statistics: StatisticsView(session: session)
         }
     }
 
@@ -86,7 +94,7 @@ struct BambuddyHomeView: View {
         ContentUnavailableView {
             Label("Bambuddy Server", systemImage: "server.rack")
         } description: {
-            Text("Connect your Bambuddy server to manage filament, models, print queue, archive and projects.")
+            Text("Connect your Bambuddy server to manage filament, models, prints, projects, virtual printers and maintenance.")
         } actions: {
             Button("Connect") { showSetup = true }
                 .buttonStyle(.borderedProminent)
@@ -110,6 +118,18 @@ struct BambuddyHomeView: View {
                 }
                 NavigationLink(value: BambuddyRoute.projects) {
                     Label("Projects", systemImage: "folder.fill")
+                }
+            }
+
+            Section {
+                NavigationLink(value: BambuddyRoute.virtualPrinters) {
+                    Label("Virtual Printers", systemImage: "printer.dotmatrix.fill")
+                }
+                NavigationLink(value: BambuddyRoute.maintenance) {
+                    Label("Maintenance", systemImage: "wrench.and.screwdriver.fill")
+                }
+                NavigationLink(value: BambuddyRoute.statistics) {
+                    Label("Statistics", systemImage: "chart.bar.fill")
                 }
             }
 
