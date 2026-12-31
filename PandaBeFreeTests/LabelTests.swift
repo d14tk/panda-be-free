@@ -34,8 +34,12 @@ struct LabelTests {
     func brother(rollID: String, length: Int, expected: String) throws {
         let roll = try #require(BrotherRoll.all.first { $0.id == rollID })
         #expect(roll.imageLength(cutLength: 30) == length)
-        let image = bitmap(roll.printableWidth, length) { x, y in (x * 7 + y * 13) % 11 < 3 || y % 40 == 0 }
-        #expect(try hash(BrotherLabelPrinter.job(image, roll: roll, copies: 1)) == expected)
+        let image = bitmap(roll.printableWidth, length) { x, y in
+            let value: Int = x * 7 + y * 13
+            return value % 11 < 3 || y % 40 == 0
+        }
+        let job = try BrotherLabelPrinter.job(image, roll: roll, copies: 1)
+        #expect(hash(job) == expected)
     }
 
     @Test("Each Brother copy is a page of the same job")
@@ -47,7 +51,8 @@ struct LabelTests {
         #expect(one.last == 0x1A)
         #expect(two[one.count - 1] == 0x0C)
         #expect(two.last == 0x1A)
-        #expect(two.count - one.count == 150 * 93 + 31)
+        let secondPage = 150 * 93 + 31
+        #expect(two.count == one.count + secondPage)
     }
 
     // MARK: - NIIMBOT
@@ -61,11 +66,14 @@ struct LabelTests {
     func niimbotImage(headWidth: Int, expected: String) {
         let image = bitmap(472, 354) { x, y in
             guard y >= 20, y < 300 else { return false }
-            return y >= 100 && y % 50 < 10 ? x < 4 : (x * 7 + (y >> 1) * 13) % 11 < 3
+            if y >= 100, y % 50 < 10 { return x < 4 }
+            let value: Int = x * 7 + (y / 2) * 13
+            return value % 11 < 3
         }
         let packets = NiimbotPacket.image(image, headWidth: headWidth)
         #expect(packets.count == 126)
-        #expect(hash(packets.flatMap(\.bytes)) == expected)
+        let bytes: [UInt8] = packets.flatMap(\.bytes)
+        #expect(hash(bytes) == expected)
     }
 
     @Test("NIIMBOT commands match the reference")
@@ -75,7 +83,8 @@ struct LabelTests {
         }
         #expect(hex(NiimbotPacket(NiimbotPacket.Request.connect)) == "035555c10101c1aaaa")
         #expect(hex(NiimbotPacket(NiimbotPacket.Request.printStart, [0, 2, 0, 0, 0, 0, 0])) == "555501070002000000000004aaaa")
-        #expect(hex(NiimbotPacket(NiimbotPacket.Request.pageSize, [354, 472, 2].flatMap(NiimbotPacket.number))) == "55551306016201d80002adaaaa")
+        let size: [UInt8] = NiimbotPacket.number(354) + NiimbotPacket.number(472) + NiimbotPacket.number(2)
+        #expect(hex(NiimbotPacket(NiimbotPacket.Request.pageSize, size)) == "55551306016201d80002adaaaa")
         #expect(hex(NiimbotPacket(NiimbotPacket.Request.printerInfo, [8])) == "555540010849aaaa")
     }
 
