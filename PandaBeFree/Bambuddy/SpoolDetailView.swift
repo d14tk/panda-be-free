@@ -10,6 +10,7 @@ struct SpoolDetailView: View {
     @State private var usage: [BambuddySpoolUsage] = []
     @State private var showEdit = false
     @State private var showAssign = false
+    @State private var showLabel = false
     @State private var showDeleteConfirmation = false
     @State private var isWorking = false
     @State private var errorMessage: String?
@@ -76,6 +77,10 @@ struct SpoolDetailView: View {
 
             assignmentSection(spool)
 
+            Section {
+                Button("Print Label", systemImage: "printer") { showLabel = true }
+            }
+
             Section("Details") {
                 row("Storage Location", spool.storageLocation)
                 row("Empty Spool Weight", spool.coreWeight.map { "\($0) g" })
@@ -134,6 +139,11 @@ struct SpoolDetailView: View {
         }
         .sheet(isPresented: $showEdit) {
             SpoolEditView(viewModel: viewModel, original: spool)
+        }
+        .sheet(isPresented: $showLabel) {
+            if let url = viewModel.serverURL {
+                LabelPrintView(label: SpoolLabel(spool: spool, serverURL: url))
+            }
         }
         .sheet(isPresented: $showAssign) {
             SlotPickerView(viewModel: viewModel, spool: spool)

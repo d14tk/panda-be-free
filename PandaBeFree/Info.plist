@@ -41,6 +41,8 @@
 	<true/>
 	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>PandaBeFree prints spool labels on your label printer over Bluetooth.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>PandaBeFree uses the camera to scan QR codes on spool labels and of your Bambuddy server.</string>
 	<key>NSAppTransportSecurity</key>

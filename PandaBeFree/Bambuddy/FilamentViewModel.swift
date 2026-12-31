@@ -39,6 +39,10 @@ final class FilamentViewModel {
         session.client
     }
 
+    var serverURL: URL? {
+        session.server?.url
+    }
+
     var materials: [String] {
         Set(spools.map(\.material)).sorted()
     }
