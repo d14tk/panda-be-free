@@ -8,6 +8,14 @@ public struct PrinterProfile: Codable, Identifiable, Hashable, Sendable {
     public var accessCode: String
     public var serial: String
     public var model: BambuPrinter?
+    /// Optional, because older app versions saved printers without it
+    private var isMuted: Bool?
+
+    /// Whether this printer shows a Live Activity and sends notifications.
+    public var showsAlerts: Bool {
+        get { isMuted != true }
+        set { isMuted = newValue ? nil : true }
+    }
 
     public init(
         id: UUID = UUID(),

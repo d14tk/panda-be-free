@@ -15,6 +15,7 @@ final class PrintersViewModel {
         case offline(String)
     }
 
+    typealias SnapshotHandler = @Sendable (PrinterProfile, PrinterStateSnapshot) async -> Void
     typealias SnapshotFetcher = @Sendable (PrinterProfile) async throws -> PrinterStateSnapshot
 
     private(set) var printers: [PrinterProfile] = []
@@ -22,10 +23,12 @@ final class PrintersViewModel {
     private(set) var statuses: [UUID: Status] = [:]
 
     private let fetchSnapshot: SnapshotFetcher
+    private let onSnapshot: SnapshotHandler
     private let pollInterval: Duration
 
     init(
         pollInterval: Duration = .seconds(20),
+        onSnapshot: @escaping SnapshotHandler = { _, _ in },
         fetchSnapshot: @escaping SnapshotFetcher = { printer in
             try await WidgetMQTTService.fetchSnapshot(
                 ip: printer.ip,
@@ -36,6 +39,7 @@ final class PrintersViewModel {
     ) {
         self.pollInterval = pollInterval
         self.fetchSnapshot = fetchSnapshot
+        self.onSnapshot = onSnapshot
         reload()
     }
 
@@ -68,6 +72,7 @@ final class PrintersViewModel {
             do {
                 let snapshot = try await fetchSnapshot(printer)
                 statuses[printer.id] = .online(snapshot)
+                await onSnapshot(printer, snapshot)
             } catch {
                 appLog(.warning, category: logCategory, "Status fetch failed for \(printer.displayName): \(error.localizedDescription)")
                 statuses[printer.id] = .offline(error.localizedDescription)

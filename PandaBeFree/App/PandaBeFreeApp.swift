@@ -67,7 +67,10 @@ struct PandaBeFreeApp: App {
                     }
                 }
                 .onNavigationReceive(assign: $selectedTab)
-                .modifier(ConnectionLifecycleModifier(viewModel: dashboardViewModel))
+                .modifier(ConnectionLifecycleModifier(
+                    viewModel: dashboardViewModel,
+                    isShowingPrinters: selectedTab == .printers
+                ))
             } else {
                 OnboardingRootView { ip, accessCode, serial, printerModel in
                     await ConnectionTestService.testConnection(

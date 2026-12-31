@@ -212,6 +212,9 @@ final class DashboardViewModel {
                     }
                 }
 
+                let printer = SharedSettings.selectedPrinter
+                let showsAlerts = printer?.showsAlerts ?? true
+
                 // Update widget cache with latest state (skip placeholder data)
                 if self.printerState.lastUpdated != nil {
                     let snapshot = PrinterStateSnapshot(from: self.printerState)
@@ -224,7 +227,7 @@ final class DashboardViewModel {
                     let dryingChanged = snapshot.amsUnits.contains { unit in
                         self.lastScheduledDryingMinutes[unit.id] != unit.dryTimeRemaining
                     }
-                    if statusChanged || printETAChanged || dryingChanged {
+                    if showsAlerts, statusChanged || printETAChanged || dryingChanged {
                         self.lastScheduledStatus = cs.status
                         self.lastScheduledPrintMinutes = cs.remainingMinutes
                         for unit in snapshot.amsUnits {
@@ -232,7 +235,8 @@ final class DashboardViewModel {
                         }
                         let actions = NotificationEvaluator.evaluate(
                             contentState: cs,
-                            amsUnits: snapshot.amsUnits
+                            amsUnits: snapshot.amsUnits,
+                            printer: printer
                         )
                         let scheduler = self.notificationScheduler
                         Task { await scheduler.execute(actions) }
@@ -246,15 +250,15 @@ final class DashboardViewModel {
                 }
 
                 // Update Live Activity
-                if self.printerState.lastUpdated != nil {
+                if showsAlerts, self.printerState.lastUpdated != nil {
                     let cs = self.printerState.contentState
-                    let printerName = SharedSettings.selectedPrinter?.displayName
+                    let printerName = printer?.displayName
                         ?? SharedSettings.printerModel?.displayName ?? "3D Printer"
                     let lam = self.liveActivityManager
                     Task {
-                        await lam.startIfNeeded(contentState: cs, printerName: printerName)
-                        await lam.update(contentState: cs)
-                        await lam.endIfNeeded(contentState: cs)
+                        await lam.startIfNeeded(contentState: cs, printerID: printer?.id, printerName: printerName)
+                        await lam.update(contentState: cs, printerID: printer?.id)
+                        await lam.endIfNeeded(contentState: cs, printerID: printer?.id)
                     }
                 }
             }
@@ -331,6 +335,8 @@ final class DashboardViewModel {
         disconnectAll()
         if let id = SharedSettings.selectedPrinter?.id {
             SharedSettings.removePrinter(id: id)
+            let alerts = PrinterAlerts(scheduler: notificationScheduler, activities: liveActivityManager)
+            Task { await alerts.remove(printerID: id) }
         } else {
             SharedSettings.printerIP = ""
             SharedSettings.printerAccessCode = ""
@@ -347,7 +353,8 @@ final class DashboardViewModel {
     func reconnectToSelectedPrinter() async {
         appLog(.info, category: logCategory, "Reconnecting to selected printer")
         disconnectAll()
-        await liveActivityManager.endAll()
+        // The other printers keep theirs, see PrinterMonitor
+        await liveActivityManager.endAll(except: SharedSettings.printers.map(\.id))
         printerState.reset()
         chamberLightOn = false
         selectedAirductMode = -1
@@ -381,7 +388,8 @@ final class DashboardViewModel {
                     // Final Live Activity update before losing MQTT
                     let cs = printerState.contentState
                     let lam = liveActivityManager
-                    Task { await lam.update(contentState: cs) }
+                    let printerID = SharedSettings.selectedPrinter?.id
+                    Task { await lam.update(contentState: cs, printerID: printerID) }
                 }
                 disconnectAll()
                 WidgetCenter.shared.reloadAllTimelines()
@@ -394,16 +402,19 @@ final class DashboardViewModel {
             WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.printState)
             WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.ams)
             // Reconcile notifications and Live Activity from cached state before MQTT reconnects
-            if let cached = SharedSettings.cachedPrinterState {
+            let printer = SharedSettings.selectedPrinter
+            if printer?.showsAlerts ?? true, let cached = SharedSettings.cachedPrinterState {
                 let lam = liveActivityManager
                 let scheduler = notificationScheduler
                 Task {
                     let actions = NotificationEvaluator.evaluate(
                         contentState: cached.contentState,
-                        amsUnits: cached.amsUnits
+                        amsUnits: cached.amsUnits,
+                        printer: printer,
+                        now: cached.lastUpdated
                     )
                     await scheduler.execute(actions)
-                    await lam.update(contentState: cached.contentState)
+                    await lam.update(contentState: cached.contentState, printerID: printer?.id)
                 }
             }
             if wasConnected {

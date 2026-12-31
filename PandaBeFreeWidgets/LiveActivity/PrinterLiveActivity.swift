@@ -7,6 +7,7 @@ struct PrinterLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: PrinterAttributes.self) { context in
             LiveActivityLockScreenView(
+                printerName: context.attributes.printerName,
                 state: context.state,
                 isStale: context.isStale
             )
@@ -18,6 +19,13 @@ struct PrinterLiveActivity: Widget {
 
                 DynamicIslandExpandedRegion(.trailing) {
                     ExpandedTrailingView(state: context.state)
+                }
+
+                DynamicIslandExpandedRegion(.center) {
+                    Text(verbatim: context.attributes.printerName)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
 
                 DynamicIslandExpandedRegion(.bottom) {

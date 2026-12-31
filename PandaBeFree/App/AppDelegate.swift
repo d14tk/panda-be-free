@@ -53,6 +53,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 
         let fetchTask = Task {
             let success = await refreshActivePrinter()
+            await PrinterMonitor.refreshOthers(canStart: false)
             task.setTaskCompleted(success: success)
         }
 
@@ -71,13 +72,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
                 serial: SharedSettings.printerSerial
             )
             SharedSettings.cachedPrinterState = snapshot
-            let actions = NotificationEvaluator.evaluate(
-                contentState: snapshot.contentState,
-                amsUnits: snapshot.amsUnits
-            )
-            await LocalNotificationScheduler.shared.execute(actions)
-            await LiveActivityManager.shared.update(contentState: snapshot.contentState)
-            await LiveActivityManager.shared.endIfNeeded(contentState: snapshot.contentState)
+            await PrinterAlerts.shared.handle(snapshot, of: SharedSettings.selectedPrinter, canStart: false)
             WidgetCenter.shared.reloadAllTimelines()
             appLog(.info, category: logCategory, "Background refresh finished")
             return true

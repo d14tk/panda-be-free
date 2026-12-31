@@ -2,6 +2,7 @@ import NavigatorUI
 import Networking
 import Onboarding
 import PandaModels
+import PandaNotifications
 import PandaUI
 import SFSafeSymbols
 import SwiftUI
@@ -11,7 +12,9 @@ import SwiftUI
 struct PrintersView: View {
     @Bindable var dashboardViewModel: DashboardViewModel
     @Binding var selectedTab: RootTab
-    @State private var viewModel = PrintersViewModel()
+    @State private var viewModel = PrintersViewModel(onSnapshot: { printer, snapshot in
+        await PrinterMonitor.handle(snapshot, of: printer, canStart: true)
+    })
     @State private var showAddPrinter = false
     @State private var renamingPrinter: PrinterProfile?
     @State private var newName = ""
@@ -148,6 +151,7 @@ struct PrintersView: View {
             viewModel.reload()
         } else {
             viewModel.removeInactive(printer.id)
+            Task { await PrinterAlerts.shared.remove(printerID: printer.id) }
         }
     }
 

@@ -15,19 +15,8 @@ enum WidgetPrinterLoader {
             accessCode: printer.accessCode,
             serial: printer.serial
         )
-        let cache = WidgetPrinterCache(printerID: printer.id)
-        cache.state = snapshot
-
-        // Notifications and Live Activity belong to the active printer
-        if cache.isActivePrinter {
-            let actions = NotificationEvaluator.evaluate(
-                contentState: snapshot.contentState,
-                amsUnits: snapshot.amsUnits
-            )
-            await LocalNotificationScheduler.shared.execute(actions)
-            await LiveActivityManager.shared.update(contentState: snapshot.contentState)
-            await LiveActivityManager.shared.endIfNeeded(contentState: snapshot.contentState)
-        }
+        WidgetPrinterCache(printerID: printer.id).state = snapshot
+        await PrinterAlerts.shared.handle(snapshot, of: printer, canStart: false)
         return snapshot
     }
 

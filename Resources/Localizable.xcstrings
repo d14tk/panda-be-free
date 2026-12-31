@@ -2436,6 +2436,16 @@
         }
       }
     },
+    "The selected printers show a Live Activity and send notifications." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die ausgewählten Drucker zeigen eine Live-Aktivität und senden Mitteilungen."
+          }
+        }
+      }
+    },
     "The spool is deleted from the Bambuddy server. Archive it instead to keep its history." : {
       "localizations" : {
         "de" : {
