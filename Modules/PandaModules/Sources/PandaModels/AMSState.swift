@@ -5,12 +5,20 @@ import SwiftUI
 public enum AMSType: Sendable {
     case standard // AMS08 — original AMS / AMS Lite
     case pro // N3F05 — AMS 2 Pro
+    case rack // N10A05 — AMS 3H (H3C), one slot per tool
     case ht // N3S05 — AMS HT (high temperature)
+
+    /// The H3C reports its AMS 3H as unit 32.
+    public static let rackUnitID = 32
+
+    public static func slotCount(unitID: Int) -> Int {
+        unitID == rackUnitID ? 9 : 4
+    }
 
     public var supportsDrying: Bool {
         switch self {
         case .standard: false
-        case .pro, .ht: true
+        case .pro, .ht, .rack: true
         }
     }
 
@@ -18,7 +26,7 @@ public enum AMSType: Sendable {
         switch self {
         case .standard: 55
         case .pro: 65
-        case .ht: 85
+        case .ht, .rack: 85
         }
     }
 
@@ -27,19 +35,21 @@ public enum AMSType: Sendable {
         case .standard: "AMS"
         case .pro: "AMS 2 Pro"
         case .ht: "AMS HT"
+        case .rack: "AMS 3H"
         }
     }
 
     public static func from(hwVersion: String) -> AMSType {
         if hwVersion.hasPrefix("N3F05") { return .pro }
         if hwVersion.hasPrefix("N3S05") { return .ht }
+        if hwVersion.hasPrefix("N10A") { return .rack }
         return .standard
     }
 }
 
 /// Represents a single filament tray slot in an AMS unit.
 public struct AMSTray: Identifiable {
-    public let id: Int // 0-3
+    public let id: Int // 0-3, AMS 3H 0-8
     public var materialType: String? // "PLA", "ABS", "PETG", etc. nil = empty
     public var color: Color? // Parsed from RRGGBBAA hex. nil = empty
     public var colorHex: String? // Raw hex for storage
@@ -67,9 +77,16 @@ public struct AMSTray: Identifiable {
         return r * 0.299 + g * 0.587 + b * 0.114
     }
 
-    /// Global tray index across all AMS units (amsId * 4 + id)
+    /// Global tray index across all AMS units: amsId * 4 + id, AMS 3H 28 + id
     public func globalIndex(amsId: Int) -> Int {
-        amsId * 4 + id
+        amsId == AMSType.rackUnitID ? 28 + id : amsId * 4 + id
+    }
+
+    /// "B2" for the second slot of the second AMS, "1" to "9" for an AMS 3H.
+    public func slotLabel(amsId: Int) -> String {
+        if amsId == AMSType.rackUnitID { return "\(id + 1)" }
+        let letter = (0 ..< 26).contains(amsId) ? UnicodeScalar(UInt8(65 + amsId)).description : "A"
+        return "\(letter)\(id + 1)"
     }
 
     /// Parse RRGGBBAA hex string to SwiftUI Color
@@ -105,19 +122,31 @@ public struct AMSTray: Identifiable {
     }
 }
 
-/// Represents a single AMS unit (contains 4 tray slots).
+/// Represents a single AMS unit (contains 4 tray slots, an AMS 3H 9).
 @Observable
 public final class AMSUnit: Identifiable {
-    public let id: Int // 0-3
+    public let id: Int // 0-3, AMS 3H 32
     public var hwVersion: String?
     public var humidityLevel = 0 // 1-5
     public var humidityRaw = 0 // 0-100%
     public var temperature: Double = 0 // Celsius
     public var dryTimeRemaining = 0 // minutes, 0 = not drying
-    public var trays: [AMSTray] = (0...3).map { AMSTray(id: $0) }
+    public var trays: [AMSTray]
+    /// Only two slots of an AMS 3H can dry. They form a zone of their own.
+    public var dryZoneID: Int?
+    public var dryZoneSlots: [Int] = []
 
     public var amsType: AMSType? {
-        hwVersion.map { AMSType.from(hwVersion: $0) }
+        id == AMSType.rackUnitID ? .rack : hwVersion.map { AMSType.from(hwVersion: $0) }
+    }
+
+    public var canDry: Bool {
+        amsType == .rack ? dryZoneID != nil : amsType?.supportsDrying == true
+    }
+
+    /// The trays that are heated while drying.
+    public var dryingTrays: [AMSTray] {
+        amsType == .rack ? trays.filter { dryZoneSlots.contains($0.id) } : trays
     }
 
     public var isDrying: Bool {
@@ -135,6 +164,7 @@ public final class AMSUnit: Identifiable {
 
     public init(id: Int) {
         self.id = id
+        trays = (0 ..< AMSType.slotCount(unitID: id)).map { AMSTray(id: $0) }
     }
 }
 

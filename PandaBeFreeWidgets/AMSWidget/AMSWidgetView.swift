@@ -65,20 +65,23 @@ struct AMSWidgetView: View {
             }
 
             // Tray slots
-            HStack(spacing: 8) {
-                ForEach(unit.trays, id: \.id) { traySnapshot in
-                    let localActive = activeTrayInUnit(activeTrayIndex: activeTrayIndex, unitId: unit.id, trayId: traySnapshot.id)
-                    AMSTrayView(
-                        tray: traySnapshot.asTray,
-                        slotLabel: "A\(traySnapshot.id + 1)",
-                        isActive: localActive
-                    )
-                }
-            }
+            AMSSlotsView(
+                amsId: unit.id,
+                trays: unit.trays.map(\.asTray),
+                activeTrayIndex: activeTrayIndex,
+                isWidget: true
+            )
             .invalidatableContent()
 
             // Footer: timestamp + drying + refresh
             HStack {
+                if let name = entry.printerName {
+                    Text(name)
+                        .font(.caption2)
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                }
+
                 if unit.isDrying {
                     Image(systemSymbol: .flameFill)
                         .foregroundStyle(.orange)
@@ -108,12 +111,6 @@ struct AMSWidgetView: View {
             }
         }
         .containerBackground(.fill.tertiary, for: .widget)
-    }
-
-    private func activeTrayInUnit(activeTrayIndex: Int?, unitId: Int, trayId: Int) -> Bool {
-        guard let active = activeTrayIndex else { return false }
-        let unitStart = unitId * 4
-        return active - unitStart == trayId
     }
 
     private func humidityIcon(level: Int) -> SFSymbol {

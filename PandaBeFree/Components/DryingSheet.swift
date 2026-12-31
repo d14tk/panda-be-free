@@ -37,7 +37,10 @@ struct DryingSheet: View {
                             value: $viewModel.dryingDurationMinutes,
                             in: 60...1440, step: 60)
 
-                    Toggle("Rotate Spool", isOn: $viewModel.dryingRotateTray)
+                    // An AMS 3H can't turn its spools
+                    if viewModel.dryingAmsId != AMSType.rackUnitID {
+                        Toggle("Rotate Spool", isOn: $viewModel.dryingRotateTray)
+                    }
                 }
             }
             .navigationTitle("Start Drying")

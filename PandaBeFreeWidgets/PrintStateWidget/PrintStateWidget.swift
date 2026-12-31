@@ -1,7 +1,4 @@
-import ActivityKit
-import Networking
 import PandaModels
-import PandaNotifications
 import SwiftUI
 import WidgetKit
 
@@ -10,6 +7,7 @@ import WidgetKit
 struct PrintStateWidgetEntry: TimelineEntry {
     let date: Date
     let state: PrintStateWidgetState
+    var printerName: String?
     let refreshId = UUID()
 }
 
@@ -22,72 +20,52 @@ enum PrintStateWidgetState: Sendable {
 
 // MARK: - Timeline Provider
 
-struct PrintStateWidgetProvider: TimelineProvider {
+struct PrintStateWidgetProvider: AppIntentTimelineProvider {
     func placeholder(in _: Context) -> PrintStateWidgetEntry {
         PrintStateWidgetEntry(date: .now, state: .loading)
     }
 
-    func getSnapshot(in context: Context, completion: @escaping @Sendable (PrintStateWidgetEntry) -> Void) {
+    func snapshot(for configuration: SelectPrinterIntent, in context: Context) async -> PrintStateWidgetEntry {
         if context.isPreview {
-            completion(PrintStateWidgetEntry(date: .now, state: .data(.mockPrinting)))
-            return
+            return PrintStateWidgetEntry(date: .now, state: .data(.mockPrinting))
         }
-        if let cached = SharedSettings.cachedPrinterState {
-            completion(PrintStateWidgetEntry(date: .now, state: .data(cached.contentState)))
-        } else if SharedSettings.hasConfiguration {
-            completion(PrintStateWidgetEntry(date: .now, state: .loading))
-        } else {
-            completion(PrintStateWidgetEntry(date: .now, state: .notConfigured))
+        guard let printer = configuration.profile else {
+            return PrintStateWidgetEntry(date: .now, state: .notConfigured)
         }
+        let cached = WidgetPrinterCache(printerID: printer.id).state
+        return PrintStateWidgetEntry(
+            date: .now,
+            state: cached.map { .data($0.contentState) } ?? .loading,
+            printerName: printer.displayName
+        )
     }
 
-    func getTimeline(in _: Context, completion: @escaping @Sendable (Timeline<PrintStateWidgetEntry>) -> Void) {
-        guard SharedSettings.hasConfiguration else {
+    func timeline(for configuration: SelectPrinterIntent, in _: Context) async -> Timeline<PrintStateWidgetEntry> {
+        guard let printer = configuration.profile else {
             let entry = PrintStateWidgetEntry(date: .now, state: .notConfigured)
-            let timeline = Timeline(entries: [entry], policy: .after(Date.now.addingTimeInterval(60 * 60)))
-            completion(timeline)
-            return
+            return Timeline(entries: [entry], policy: .after(.now.addingTimeInterval(60 * 60)))
         }
 
-        // Fetch fresh data via MQTT
-        Task {
-            let entry: PrintStateWidgetEntry
-            do {
-                let snapshot = try await WidgetMQTTService.fetchSnapshot(
-                    ip: SharedSettings.printerIP,
-                    accessCode: SharedSettings.printerAccessCode,
-                    serial: SharedSettings.printerSerial
-                )
-                SharedSettings.cachedPrinterState = snapshot
-                let actions = NotificationEvaluator.evaluate(
-                    contentState: snapshot.contentState,
-                    amsUnits: snapshot.amsUnits
-                )
-                await LocalNotificationScheduler.shared.execute(actions)
-                await LiveActivityManager.shared.update(contentState: snapshot.contentState)
-                await LiveActivityManager.shared.endIfNeeded(contentState: snapshot.contentState)
-                entry = PrintStateWidgetEntry(date: .now, state: .data(snapshot.contentState))
-            } catch {
-                // Fall back to stale cache if available
-                if let cached = SharedSettings.cachedPrinterState {
-                    entry = PrintStateWidgetEntry(date: .now, state: .data(cached.contentState))
-                } else {
-                    entry = PrintStateWidgetEntry(date: .now, state: .error(error.localizedDescription))
-                }
-            }
-            let nextRefresh = Date.now.addingTimeInterval(15 * 60)
-            completion(Timeline(entries: [entry], policy: .after(nextRefresh)))
+        let state: PrintStateWidgetState
+        do {
+            state = try await .data(WidgetPrinterLoader.fetchState(of: printer).contentState)
+        } catch {
+            // Fall back to stale cache if available
+            let cached = WidgetPrinterCache(printerID: printer.id).state
+            state = cached.map { .data($0.contentState) } ?? .error(error.localizedDescription)
         }
+        let entry = PrintStateWidgetEntry(date: .now, state: state, printerName: printer.displayName)
+        return Timeline(entries: [entry], policy: .after(WidgetPrinterLoader.nextRefresh))
     }
 }
 
 // MARK: - Widget Definition
 
 struct PrintStateWidget: Widget {
-    let kind = "PrintStateWidget"
+    let kind = WidgetKind.printState
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: PrintStateWidgetProvider()) { entry in
+        AppIntentConfiguration(kind: kind, intent: SelectPrinterIntent.self, provider: PrintStateWidgetProvider()) { entry in
             PrintStateWidgetView(entry: entry)
         }
         .configurationDisplayName("Print Status")

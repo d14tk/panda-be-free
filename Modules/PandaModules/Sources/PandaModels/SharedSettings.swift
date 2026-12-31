@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 public enum PrinterType: String, CaseIterable, Identifiable, Sendable {
     case auto
@@ -19,39 +20,99 @@ public enum PrinterType: String, CaseIterable, Identifiable, Sendable {
 }
 
 public enum SharedSettings {
-    public static let suiteName: String = {
+    /// App Group from the Info.plist.
+    private static let configuredSuiteName: String = {
         if let groupId = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String, !groupId.isEmpty {
             return groupId
         }
         return "group.com.pandabefree.app"
     }()
 
+    /// App Group shared by app and widgets. Sideloading tools may rename the group along with
+    /// the bundle ID, so the first one this process may actually access is used.
+    public static let suiteName: String = appGroupCandidates(
+        configured: configuredSuiteName,
+        bundleIdentifier: Bundle.main.bundleIdentifier
+    ).first {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil
+    } ?? configuredSuiteName
+
+    static func appGroupCandidates(configured: String, bundleIdentifier: String?) -> [String] {
+        guard var appID = bundleIdentifier else { return [configured] }
+        if appID.hasSuffix(".widgets") { appID.removeLast(".widgets".count) }
+        let renamed = "group.\(appID)"
+        return renamed == configured ? [configured] : [configured, renamed]
+    }
+
     public static var sharedDefaults: UserDefaults? {
         UserDefaults(suiteName: suiteName)
     }
 
+    // MARK: - Installs without App Group
+
+    /// Without an App Group, app and widgets exchange their data through the shared keychain.
+    private static let usesKeychain = containerURL == nil
+    private static let isExtension = Bundle.main.bundleURL.pathExtension == "appex"
+    private static let connectionKeys = ["printerIP", "printerAccessCode", "printerSerial", "printerModel", "printerType"]
+
+    /// Connection setting of the active printer. Widgets can't see the app's defaults without an App Group.
+    private static func connectionSetting(_ key: String) -> String? {
+        guard usesKeychain, isExtension else { return sharedDefaults?.string(forKey: key) }
+        guard let data = SharedKeychain.data(forKey: "connection") else { return nil }
+        return try? JSONDecoder().decode([String: String].self, from: data)[key]
+    }
+
+    private static func setConnectionSetting(_ value: String?, _ key: String) {
+        sharedDefaults?.set(value, forKey: key)
+        publishForWidgets()
+    }
+
+    private struct PublishedPrinters: Codable {
+        var printers: [PrinterProfile]
+        var selectedID: UUID?
+    }
+
+    /// Printer list as published by the app, only used by widgets without an App Group.
+    private static var publishedPrinters: PublishedPrinters? {
+        SharedKeychain.data(forKey: "printers").flatMap {
+            try? JSONDecoder().decode(PublishedPrinters.self, from: $0)
+        }
+    }
+
+    /// Makes the saved printers available to the widgets if there is no App Group.
+    public static func publishForWidgets() {
+        guard usesKeychain, !isExtension, let defaults = sharedDefaults else { return }
+        var values: [String: String] = [:]
+        for key in connectionKeys {
+            values[key] = defaults.string(forKey: key)
+        }
+        SharedKeychain.set(try? JSONEncoder().encode(values), forKey: "connection")
+        let list = PublishedPrinters(printers: printers, selectedID: printerStore?.selectedID)
+        SharedKeychain.set(try? JSONEncoder().encode(list), forKey: "printers")
+    }
+
     public static var printerIP: String {
-        get { sharedDefaults?.string(forKey: "printerIP") ?? "" }
-        set { sharedDefaults?.set(newValue, forKey: "printerIP") }
+        get { connectionSetting("printerIP") ?? "" }
+        set { setConnectionSetting(newValue, "printerIP") }
     }
 
     public static var printerAccessCode: String {
-        get { sharedDefaults?.string(forKey: "printerAccessCode") ?? "" }
-        set { sharedDefaults?.set(newValue, forKey: "printerAccessCode") }
+        get { connectionSetting("printerAccessCode") ?? "" }
+        set { setConnectionSetting(newValue, "printerAccessCode") }
     }
 
     public static var printerSerial: String {
-        get { sharedDefaults?.string(forKey: "printerSerial") ?? "" }
-        set { sharedDefaults?.set(newValue, forKey: "printerSerial") }
+        get { connectionSetting("printerSerial") ?? "" }
+        set { setConnectionSetting(newValue, "printerSerial") }
     }
 
     public static var printerModel: BambuPrinter? {
         get {
-            guard let raw = sharedDefaults?.string(forKey: "printerModel"),
+            guard let raw = connectionSetting("printerModel"),
                   let model = BambuPrinter(rawValue: raw) else { return nil }
             return model
         }
-        set { sharedDefaults?.set(newValue?.rawValue, forKey: "printerModel") }
+        set { setConnectionSetting(newValue?.rawValue, "printerModel") }
     }
 
     /// Camera protocol derived from the selected printer model.
@@ -62,20 +123,74 @@ public enum SharedSettings {
             if let model = printerModel {
                 return model.cameraProtocol
             }
-            guard let raw = sharedDefaults?.string(forKey: "printerType"),
+            guard let raw = connectionSetting("printerType"),
                   let type = PrinterType(rawValue: raw) else { return .auto }
             return type
         }
-        set { sharedDefaults?.set(newValue.rawValue, forKey: "printerType") }
+        set { setConnectionSetting(newValue.rawValue, "printerType") }
     }
 
     public static var hasConfiguration: Bool {
         !printerIP.isEmpty && !printerAccessCode.isEmpty
     }
 
+    // MARK: - Multiple Printers
+
+    public static var printerStore: PrinterStore? {
+        sharedDefaults.map(PrinterStore.init(defaults:))
+    }
+
+    public static var printers: [PrinterProfile] {
+        if usesKeychain, isExtension { return publishedPrinters?.printers ?? [] }
+        return printerStore?.printers ?? []
+    }
+
+    public static var selectedPrinter: PrinterProfile? {
+        if usesKeychain, isExtension {
+            let published = publishedPrinters
+            return published?.printers.first { $0.id == published?.selectedID }
+        }
+        return printerStore?.selected
+    }
+
+    /// Creates the printer list from the single-printer configuration of older installs.
+    public static func migrateToPrinterList() {
+        printerStore?.migrateLegacyConfiguration()
+        publishForWidgets()
+    }
+
+    /// Adds a printer and makes it the active one.
+    public static func addPrinter(_ profile: PrinterProfile) {
+        if printerStore?.add(profile) == true { clearCachedPrinterData() }
+        publishForWidgets()
+    }
+
+    /// Makes the printer the active one for dashboard, widgets and Live Activity.
+    public static func selectPrinter(id: UUID) {
+        if printerStore?.select(id: id) == true { clearCachedPrinterData() }
+        publishForWidgets()
+    }
+
+    public static func updatePrinter(_ profile: PrinterProfile) {
+        printerStore?.update(profile)
+        publishForWidgets()
+    }
+
+    public static func removePrinter(id: UUID) {
+        if printerStore?.remove(id: id) == true { clearCachedPrinterData() }
+        publishForWidgets()
+    }
+
+    /// Cached state and camera image belong to the previously active printer.
+    private static func clearCachedPrinterData() {
+        cachedPrinterState = nil
+        cachedSnapshotData = nil
+        cachedSnapshotDate = nil
+    }
+
     // MARK: - Cached Snapshot
 
-    private static var containerURL: URL? {
+    static var containerURL: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: suiteName)
     }
 
@@ -101,13 +216,42 @@ public enum SharedSettings {
 
     // MARK: - Cached Printer State
 
+    /// Last state written to the keychain. The app gets an update every second,
+    /// so unchanged progress is only written every 30 seconds.
+    private static let lastKeychainState = Mutex<(date: Date, state: PrinterAttributes.ContentState)?>(nil)
+
+    private static func writeStateToKeychain(_ snapshot: PrinterStateSnapshot?) {
+        let state = snapshot?.contentState
+        let isDue = lastKeychainState.withLock { last in
+            if let last, let state, Date.now.timeIntervalSince(last.date) < 30,
+               last.state.status == state.status,
+               last.state.progress == state.progress,
+               last.state.remainingMinutes == state.remainingMinutes
+            {
+                return false
+            }
+            last = state.map { (Date.now, $0) }
+            return true
+        }
+        guard isDue else { return }
+        SharedKeychain.set(snapshot.flatMap { try? JSONEncoder().encode($0) }, forKey: "printerState")
+    }
+
     public static var cachedPrinterState: PrinterStateSnapshot? {
         get {
+            if usesKeychain {
+                guard let data = SharedKeychain.data(forKey: "printerState") else { return nil }
+                return try? JSONDecoder().decode(PrinterStateSnapshot.self, from: data)
+            }
             guard let url = containerURL?.appendingPathComponent("printer_state.json"),
                   let data = try? Data(contentsOf: url) else { return nil }
             return try? JSONDecoder().decode(PrinterStateSnapshot.self, from: data)
         }
         set {
+            if usesKeychain {
+                writeStateToKeychain(newValue)
+                return
+            }
             guard let url = containerURL?.appendingPathComponent("printer_state.json") else { return }
             if let snapshot = newValue,
                let data = try? JSONEncoder().encode(snapshot)
@@ -120,6 +264,26 @@ public enum SharedSettings {
     }
 
     // MARK: - Migration
+
+    /// Installs without App Group access kept the settings in the app's own container.
+    /// Takes them over once the shared container is available.
+    public static func migrateFromLocalSuite() {
+        guard containerURL != nil, let shared = sharedDefaults else { return }
+        let file = URL.libraryDirectory
+            .appending(path: "Preferences/\(configuredSuiteName).plist")
+        importSettings(from: file, into: shared)
+    }
+
+    static func importSettings(from file: URL, into defaults: UserDefaults) {
+        guard defaults.data(forKey: "printers") == nil,
+              (defaults.string(forKey: "printerIP") ?? "").isEmpty,
+              let data = try? Data(contentsOf: file),
+              let values = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        else { return }
+        for (key, value) in values {
+            defaults.set(value, forKey: key)
+        }
+    }
 
     public static func migrateFromStandardDefaults() {
         let standard = UserDefaults.standard

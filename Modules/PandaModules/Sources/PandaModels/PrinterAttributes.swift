@@ -21,9 +21,12 @@ public enum PrinterStatus: String, Codable, Hashable, Sendable {
 /// Shared data model for printer state display.
 /// Used by the main app, widgets, Live Activity, and cached state snapshots.
 public struct PrinterAttributes: ActivityAttributes, Sendable {
+    /// nil in activities of app versions that only knew one printer
+    public var printerID: UUID?
     public var printerName: String
 
-    public init(printerName: String) {
+    public init(printerID: UUID? = nil, printerName: String) {
+        self.printerID = printerID
         self.printerName = printerName
     }
 

@@ -4,12 +4,13 @@ import SwiftUI
 import WidgetKit
 
 struct LiveActivityLockScreenView: View {
+    let printerName: String
     let state: PrinterAttributes.ContentState
     let isStale: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TopRow(state: state)
+            TopRow(printerName: printerName, state: state)
             LiveActivityProgressBar(state: state)
             BottomRow(state: state, isStale: isStale)
         }
@@ -21,15 +22,23 @@ struct LiveActivityLockScreenView: View {
 // MARK: - Top Row
 
 private struct TopRow: View {
+    let printerName: String
     let state: PrinterAttributes.ContentState
 
     var body: some View {
         HStack {
             Image(systemSymbol: state.iconName)
                 .foregroundStyle(state.accentColor)
-            Text(state.displayTitle)
-                .font(.headline)
-                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(state.displayTitle)
+                    .font(.headline)
+                if !printerName.isEmpty {
+                    Text(verbatim: printerName)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .lineLimit(1)
             Spacer()
             Text(state.stateLabel)
                 .font(.caption)

@@ -13,7 +13,7 @@ concurrency:
 jobs:
   test:
     name: Build & Test
-    runs-on: macos-15
+    runs-on: macos-26-intel
 
     steps:
       - name: Checkout
@@ -30,6 +30,6 @@ jobs:
           xcodebuild test \
             -project PandaBeFree.xcodeproj \
             -scheme PandaBeFree \
-            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
             -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO

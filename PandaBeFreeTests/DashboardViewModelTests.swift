@@ -465,8 +465,33 @@ struct DashboardViewModelTests {
         #expect(vm.printerState.isConnected == false)
     }
 
+    @Test("connectIfNeeded keeps an existing connection")
+    func connectIfNeededSkips() async {
+        let service = MockMQTTService()
+        let vm = DashboardViewModel(mqttService: service)
+
+        vm.mqttConnectionState = .connected
+        await vm.connectIfNeeded()
+        vm.mqttConnectionState = .connecting
+        await vm.connectIfNeeded()
+
+        #expect(service.connectionState == .disconnected) // connect() was never called
+    }
+
+    @Test("connectIfNeeded retries after an error and waits for the new result")
+    func connectIfNeededAfterError() async {
+        let vm = DashboardViewModel(mqttService: MockMQTTService(), liveActivityManager: MockLiveActivityManager())
+        vm.mqttConnectionState = .error("unreachable")
+
+        await vm.connectIfNeeded()
+
+        #expect(vm.mqttConnectionState == .connected)
+        vm.disconnectAll()
+    }
+
     @Test("clearConfigAndDisconnect disconnects and clears settings")
     func clearConfigAndDisconnect() {
+        SharedSettings.printerStore?.removeAll()
         SharedSettings.printerIP = "192.168.1.100"
         SharedSettings.printerAccessCode = "12345678"
         SharedSettings.printerSerial = "SERIAL"

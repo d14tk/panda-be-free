@@ -1,7 +1,4 @@
-import ActivityKit
-import Networking
 import PandaModels
-import PandaNotifications
 import SwiftUI
 import WidgetKit
 
@@ -11,6 +8,8 @@ struct CameraWidgetEntry: TimelineEntry {
     let date: Date
     let state: CameraWidgetState
     let isLightOn: Bool
+    var printerID: UUID?
+    var printerName: String?
 }
 
 enum CameraWidgetState: Sendable {
@@ -22,85 +21,58 @@ enum CameraWidgetState: Sendable {
 
 // MARK: - Timeline Provider
 
-struct CameraWidgetProvider: TimelineProvider {
+struct CameraWidgetProvider: AppIntentTimelineProvider {
     func placeholder(in _: Context) -> CameraWidgetEntry {
         CameraWidgetEntry(date: .now, state: .loading, isLightOn: false)
     }
 
-    func getSnapshot(in context: Context, completion: @escaping @Sendable (CameraWidgetEntry) -> Void) {
-        let lightOn = SharedSettings.cachedPrinterState?.chamberLightOn ?? false
+    func snapshot(for configuration: SelectPrinterIntent, in context: Context) async -> CameraWidgetEntry {
         if context.isPreview {
-            completion(CameraWidgetEntry(date: .now, state: .loading, isLightOn: lightOn))
-            return
+            return CameraWidgetEntry(date: .now, state: .loading, isLightOn: false)
         }
-        if let data = SharedSettings.cachedSnapshotData,
-           let cachedDate = SharedSettings.cachedSnapshotDate
-        {
-            completion(CameraWidgetEntry(date: .now, state: .snapshot(data, capturedAt: cachedDate), isLightOn: lightOn))
-        } else if SharedSettings.hasConfiguration {
-            completion(CameraWidgetEntry(date: .now, state: .loading, isLightOn: lightOn))
-        } else {
-            completion(CameraWidgetEntry(date: .now, state: .notConfigured, isLightOn: lightOn))
+        guard let printer = configuration.profile else {
+            return CameraWidgetEntry(date: .now, state: .notConfigured, isLightOn: false)
         }
+        return entry(for: printer, state: cachedImage(of: printer) ?? .loading)
     }
 
-    func getTimeline(in _: Context, completion: @escaping @Sendable (Timeline<CameraWidgetEntry>) -> Void) {
-        guard SharedSettings.hasConfiguration else {
+    func timeline(for configuration: SelectPrinterIntent, in _: Context) async -> Timeline<CameraWidgetEntry> {
+        guard let printer = configuration.profile else {
             let entry = CameraWidgetEntry(date: .now, state: .notConfigured, isLightOn: false)
-            let timeline = Timeline(entries: [entry], policy: .after(Date.now.addingTimeInterval(60 * 60)))
-            completion(timeline)
-            return
+            return Timeline(entries: [entry], policy: .after(.now.addingTimeInterval(60 * 60)))
         }
 
-        Task {
-            let entry: CameraWidgetEntry
-            let lightOn = SharedSettings.cachedPrinterState?.chamberLightOn ?? false
-
-            do {
-                let jpegData = try await CameraSnapshotService.captureSnapshot(
-                    ip: SharedSettings.printerIP,
-                    accessCode: SharedSettings.printerAccessCode,
-                    printerType: SharedSettings.printerType
-                )
-
-                SharedSettings.cachedSnapshotData = jpegData
-                SharedSettings.cachedSnapshotDate = Date.now
-
-                entry = CameraWidgetEntry(date: .now, state: .snapshot(jpegData, capturedAt: .now), isLightOn: lightOn)
-            } catch {
-                if let data = SharedSettings.cachedSnapshotData,
-                   let cachedDate = SharedSettings.cachedSnapshotDate
-                {
-                    entry = CameraWidgetEntry(date: .now, state: .snapshot(data, capturedAt: cachedDate), isLightOn: lightOn)
-                } else {
-                    entry = CameraWidgetEntry(
-                        date: .now,
-                        state: .error(error.localizedDescription),
-                        isLightOn: lightOn
-                    )
-                }
-            }
-
-            // Update Live Activity from cached printer state
-            if let cached = SharedSettings.cachedPrinterState {
-                await LiveActivityManager.shared.update(contentState: cached.contentState)
-                await LiveActivityManager.shared.endIfNeeded(contentState: cached.contentState)
-            }
-
-            let nextRefresh = Date.now.addingTimeInterval(15 * 60)
-            let timeline = Timeline(entries: [entry], policy: .after(nextRefresh))
-            completion(timeline)
+        let state: CameraWidgetState
+        do {
+            state = try await .snapshot(WidgetPrinterLoader.captureImage(of: printer), capturedAt: .now)
+        } catch {
+            state = cachedImage(of: printer) ?? .error(error.localizedDescription)
         }
+        return Timeline(entries: [entry(for: printer, state: state)], policy: .after(WidgetPrinterLoader.nextRefresh))
+    }
+
+    private func cachedImage(of printer: PrinterProfile) -> CameraWidgetState? {
+        WidgetPrinterCache(printerID: printer.id).cameraImage.map { .snapshot($0.data, capturedAt: $0.date) }
+    }
+
+    private func entry(for printer: PrinterProfile, state: CameraWidgetState) -> CameraWidgetEntry {
+        CameraWidgetEntry(
+            date: .now,
+            state: state,
+            isLightOn: WidgetPrinterCache(printerID: printer.id).state?.chamberLightOn ?? false,
+            printerID: printer.id,
+            printerName: printer.displayName
+        )
     }
 }
 
 // MARK: - Widget Definition
 
 struct CameraWidget: Widget {
-    let kind = "CameraWidget"
+    let kind = WidgetKind.camera
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: CameraWidgetProvider()) { entry in
+        AppIntentConfiguration(kind: kind, intent: SelectPrinterIntent.self, provider: CameraWidgetProvider()) { entry in
             CameraWidgetView(entry: entry)
         }
         .configurationDisplayName("Printer Camera")

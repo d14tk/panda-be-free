@@ -38,6 +38,34 @@ public final class PrinterState {
 
     public init() {}
 
+    /// Restore initial values, e.g. before connecting to a different printer.
+    public func reset() {
+        gcodeState = "UNKNOWN"
+        stgCur = -1
+        progress = 0
+        remainingMinutes = 0
+        jobName = ""
+        layerNum = 0
+        totalLayers = 0
+        nozzleTemp = 0
+        nozzleTargetTemp = 0
+        bedTemp = 0
+        bedTargetTemp = 0
+        chamberTemp = 0
+        partFanSpeed = 0
+        auxFanSpeed = 0
+        chamberFanSpeed = 0
+        heatbreakFanSpeed = 0
+        airductMode = -1
+        homeFlag = 0
+        chamberLightOn = false
+        amsUnits = []
+        activeTrayIndex = nil
+        pendingModuleVersions = []
+        isConnected = false
+        lastUpdated = nil
+    }
+
     /// Convert raw MQTT state to ContentState for reusing existing UI components.
     public var contentState: PrinterAttributes.ContentState {
         let (status, category) = PreparationStages.determineState(
@@ -90,14 +118,9 @@ public final class PrinterState {
         if let v = payload.homeFlag { homeFlag = v }
         if let v = payload.chamberLightOn { chamberLightOn = v }
 
-        // AMS active tray
-        if let trayNow = payload.trayNow, let index = Int(trayNow) {
-            activeTrayIndex = (index == 255 || index == 254) ? nil : index
-        }
-
         // AMS units — merge partial updates
         if let parsedUnits = payload.amsUnits {
-            let isBblBits = payload.trayIsBblBits.flatMap { UInt16($0, radix: 16) } ?? 0
+            let isBblBits = payload.trayIsBblBits.flatMap { UInt64($0, radix: 16) } ?? 0
 
             for parsed in parsedUnits {
                 let unit: AMSUnit
@@ -115,9 +138,11 @@ public final class PrinterState {
                 if let v = parsed.temp { unit.temperature = v }
                 if let v = parsed.hwVersion { unit.hwVersion = v }
                 if let v = parsed.dryTime { unit.dryTimeRemaining = v }
+                if let v = parsed.dryZoneID { unit.dryZoneID = v }
+                if let v = parsed.dryZoneSlots { unit.dryZoneSlots = v }
 
                 for parsedTray in parsed.trays {
-                    guard parsedTray.id >= 0, parsedTray.id < 4 else { continue }
+                    guard unit.trays.indices.contains(parsedTray.id) else { continue }
                     var tray = unit.trays[parsedTray.id]
 
                     // Empty tray: only has "id", no type/color/remain
@@ -154,6 +179,17 @@ public final class PrinterState {
 
                     unit.trays[parsedTray.id] = tray
                 }
+            }
+        }
+
+        // AMS active tray. Needs the units: a printer with an AMS 3H reports the slot of that unit.
+        if let trayNow = payload.trayNow, let index = Int(trayNow) {
+            if index == 255 || index == 254 {
+                activeTrayIndex = nil
+            } else if let rack = amsUnits.first(where: { $0.id == AMSType.rackUnitID }), rack.trays.indices.contains(index) {
+                activeTrayIndex = rack.trays[index].globalIndex(amsId: rack.id)
+            } else {
+                activeTrayIndex = index
             }
         }
 

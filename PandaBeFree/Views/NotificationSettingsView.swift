@@ -15,6 +15,7 @@ struct NotificationSettingsView: View {
         List {
             permissionSection
             notificationTypesSection
+            printerSection
         }
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.inline)
@@ -98,6 +99,21 @@ struct NotificationSettingsView: View {
         }
     }
 
+    // MARK: - Printers Section
+
+    @ViewBuilder
+    private var printerSection: some View {
+        if SharedSettings.printers.count > 1 {
+            Section {
+                AlertPrinterToggles()
+            } header: {
+                Text("Printers")
+            } footer: {
+                Text("The selected printers show a Live Activity and send notifications.")
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     private func binding(for type: NotificationType) -> Binding<Bool> {
@@ -107,10 +123,13 @@ struct NotificationSettingsView: View {
                 enabledStates[type] = newValue
                 NotificationSettings.setEnabled(type, enabled: newValue)
                 // Immediately re-evaluate notifications
-                if let cached = SharedSettings.cachedPrinterState {
+                for printer in SharedSettings.printers where printer.showsAlerts {
+                    guard let cached = WidgetPrinterCache(printerID: printer.id).state else { continue }
                     let actions = NotificationEvaluator.evaluate(
                         contentState: cached.contentState,
-                        amsUnits: cached.amsUnits
+                        amsUnits: cached.amsUnits,
+                        printer: printer,
+                        now: cached.lastUpdated
                     )
                     Task { await scheduler.execute(actions) }
                 }

@@ -9,17 +9,10 @@ struct AMSSection: View {
 
     private var headerLabel: String {
         let name = amsUnit.amsType?.displayName ?? "AMS"
-        if viewModel.printerState.amsUnits.count > 1 {
+        if viewModel.printerState.amsUnits.count > 1, amsUnit.amsType != .rack {
             return "\(name) \(amsUnit.id + 1)"
         }
         return name
-    }
-
-    private var activeTrayInThisUnit: Int? {
-        guard let active = viewModel.printerState.activeTrayIndex else { return nil }
-        let unitStart = amsUnit.id * 4
-        let localIndex = active - unitStart
-        return (0...3).contains(localIndex) ? localIndex : nil
     }
 
     var body: some View {
@@ -84,23 +77,23 @@ struct AMSSection: View {
     }
 
     private var traySlots: some View {
-        HStack(spacing: 8) {
-            ForEach(amsUnit.trays) { tray in
-                AMSTrayView(
-                    tray: tray,
-                    slotLabel: "A\(tray.id + 1)",
-                    isActive: tray.id == activeTrayInThisUnit,
-                    onTap: {
-                        viewModel.showFilamentEdit(amsId: amsUnit.id, tray: tray)
-                    }
-                )
-            }
+        AMSSlotsView(
+            amsId: amsUnit.id,
+            trays: amsUnit.trays,
+            activeTrayIndex: viewModel.printerState.activeTrayIndex
+        ) { tray in
+            viewModel.showFilamentEdit(amsId: amsUnit.id, tray: tray)
         }
+    }
+
+    /// "6, 8"
+    private var dryerSlots: String {
+        amsUnit.dryingTrays.map { $0.slotLabel(amsId: amsUnit.id) }.joined(separator: ", ")
     }
 
     @ViewBuilder
     private var dryingControls: some View {
-        if amsUnit.amsType?.supportsDrying != true {
+        if !amsUnit.canDry {
             EmptyView()
         } else if amsUnit.isDrying {
             HStack {
@@ -117,14 +110,22 @@ struct AMSSection: View {
                 .tint(.red)
             }
         } else {
-            Button {
-                viewModel.showStartDrying(amsId: amsUnit.id)
-            } label: {
-                Label("Start Drying", systemSymbol: .flame)
-                    .font(.caption)
+            HStack {
+                Button {
+                    viewModel.showStartDrying(amsId: amsUnit.id)
+                } label: {
+                    Label("Start Drying", systemSymbol: .flame)
+                        .font(.caption)
+                }
+                .buttonStyle(.bordered)
+                .disabled(viewModel.contentState.status != .idle && viewModel.contentState.status != .completed)
+
+                if amsUnit.amsType == .rack {
+                    Text("Dryer slots: \(dryerSlots)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
-            .buttonStyle(.bordered)
-            .disabled(viewModel.contentState.status != .idle && viewModel.contentState.status != .completed)
         }
     }
 }

@@ -8,12 +8,30 @@ public enum NotificationEvaluator {
     public enum Action: Equatable, Sendable {
         case schedule(identifier: String, title: String, body: String, fireDate: Date)
         case cancel(identifier: String)
+
+        var identifier: String {
+            switch self {
+            case let .schedule(identifier, _, _, _), let .cancel(identifier): identifier
+            }
+        }
+
+        /// Each printer has its own notifications, which name it.
+        func assigned(to printer: PrinterProfile) -> Action {
+            let id = "\(printer.id.uuidString).\(identifier)"
+            return switch self {
+            case let .schedule(_, title, body, fireDate):
+                .schedule(identifier: id, title: "\(printer.displayName): \(title)", body: body, fireDate: fireDate)
+            case .cancel:
+                .cancel(identifier: id)
+            }
+        }
     }
 
     /// Evaluate the current printer state and return notification actions.
     public static func evaluate(
         contentState: PrinterAttributes.ContentState,
         amsUnits: [AMSUnitSnapshot],
+        printer: PrinterProfile? = nil,
         now: Date = .now
     ) -> [Action] {
         var actions: [Action] = []
@@ -42,7 +60,9 @@ public enum NotificationEvaluator {
             }
         }
 
-        return actions
+        guard let printer else { return actions }
+        // Older app versions scheduled notifications without a printer
+        return actions.map { $0.assigned(to: printer) } + actions.map { .cancel(identifier: $0.identifier) }
     }
 
     // MARK: - Print evaluation
@@ -91,7 +111,9 @@ public enum NotificationEvaluator {
                 let fireDate = now.addingTimeInterval(
                     TimeInterval(unit.dryTimeRemaining) * 60
                 )
-                let unitName = if let typeName = unit.amsTypeName {
+                let unitName = if unit.id == AMSType.rackUnitID {
+                    AMSType.rack.displayName
+                } else if let typeName = unit.amsTypeName {
                     "\(typeName) \(unit.id + 1)"
                 } else {
                     "AMS \(unit.id + 1)"

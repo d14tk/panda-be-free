@@ -8,6 +8,8 @@ public struct AMSParsedUnit {
     public var humidityRaw: Int? // 0-100
     public var temp: Double?
     public var dryTime: Int? // minutes (from MQTT)
+    public var dryZoneID: Int? // AMS 3H only
+    public var dryZoneSlots: [Int]? // AMS 3H only
     public var trays: [AMSParsedTray]
 
     public init(id: Int, hwVersion: String? = nil, humidity: Int? = nil,
@@ -190,6 +192,9 @@ public struct PandaMQTTPayload {
                     if let hr = unitDict["humidity_raw"] as? String { unit.humidityRaw = Int(hr) }
                     if let t = unitDict["temp"] as? String { unit.temp = Double(t) }
                     unit.dryTime = unitDict["dry_time"] as? Int
+                    if let zones = unitDict["zone_info"] as? [[String: Any]] {
+                        applyZones(zones, to: &unit)
+                    }
 
                     if let traysArray = unitDict["tray"] as? [[String: Any]] {
                         unit.trays = traysArray.compactMap { trayDict -> AMSParsedTray? in
@@ -214,6 +219,21 @@ public struct PandaMQTTPayload {
         }
 
         return payload
+    }
+
+    /// An AMS 3H reports its readings per zone. The zone with two slots is the dryer,
+    /// the other one has the readings of the unit.
+    private static func applyZones(_ zones: [[String: Any]], to unit: inout AMSParsedUnit) {
+        let dryer = zones.firstIndex { ($0["zone_slots"] as? [Int])?.count == 2 }
+        if let dryer {
+            unit.dryTime = zones[dryer]["dry_time"] as? Int
+            unit.dryZoneID = zones[dryer]["zone_id"] as? Int
+            unit.dryZoneSlots = zones[dryer]["zone_slots"] as? [Int]
+        }
+        if let ambient = zones.indices.first(where: { $0 != dryer }) {
+            unit.humidityRaw = (zones[ambient]["humidity_raw"] as? String).flatMap { Int($0) } ?? unit.humidityRaw
+            unit.temp = (zones[ambient]["temp"] as? String).flatMap { Double($0) } ?? unit.temp
+        }
     }
 
     /// Parse info message containing module version data.

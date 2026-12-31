@@ -24,14 +24,6 @@ public enum WidgetMQTTService {
         }
     }
 
-    /// Retains the active session so it isn't deallocated while the async
-    /// MQTT connection is in flight.  Without this, the SnapshotSession (a
-    /// local inside withCheckedThrowingContinuation) would be freed as soon
-    /// as the closure returns, niling out CocoaMQTT's weak delegate and
-    /// causing the continuation to never resume.
-    fileprivate nonisolated(unsafe) static var activeSession: AnyObject?
-    fileprivate nonisolated(unsafe) static var activeCommandSession: AnyObject?
-
     /// Send a single command to the printer via a one-shot MQTT connection.
     /// Connects, discovers the serial from the first message, sends the command, and disconnects.
     public static func sendCommand(
@@ -51,7 +43,6 @@ public enum WidgetMQTTService {
                 timeout: timeout,
                 continuation: continuation
             )
-            activeCommandSession = session
             session.start()
         }
     }
@@ -73,7 +64,6 @@ public enum WidgetMQTTService {
                 timeout: timeout,
                 continuation: continuation
             )
-            activeSession = session
             session.start()
         }
     }
@@ -95,6 +85,10 @@ private final class SnapshotSession: @unchecked Sendable {
     private var hasReceivedPrintData = false
     private var timeoutTask: Task<Void, Never>?
     private var discoveredSerial: String?
+    private let lock = NSLock()
+    /// Keeps the session alive until it finishes. CocoaMQTT only holds its delegate weakly,
+    /// and several sessions can run at once (one per widget).
+    private var selfRetain: SnapshotSession?
 
     private var hasSerial: Bool {
         !serial.isEmpty
@@ -111,7 +105,8 @@ private final class SnapshotSession: @unchecked Sendable {
     }
 
     func start() {
-        let clientId = "PandaWidget_\(Int(Date.now.timeIntervalSince1970))"
+        selfRetain = self
+        let clientId = "PandaWidget_\(UUID().uuidString.prefix(8))"
         let client = CocoaMQTT(clientID: clientId, host: ip, port: 8883)
         client.username = "bblp"
         client.password = accessCode
@@ -202,14 +197,17 @@ private final class SnapshotSession: @unchecked Sendable {
 
     private func finish(with result: Result<PrinterStateSnapshot, Error>) {
         // Guard against double resume
-        guard let cont = continuation else { return }
-        continuation = nil
+        let pending = lock.withLock {
+            defer { continuation = nil }
+            return continuation
+        }
+        guard let cont = pending else { return }
+        defer { selfRetain = nil }
         timeoutTask?.cancel()
         timeoutTask = nil
         mqtt?.disconnect()
         mqtt?.delegate = nil
         mqtt = nil
-        WidgetMQTTService.activeSession = nil
         switch result {
         case .success:
             appLog(.info, category: logCategory, "Snapshot session completed successfully")
@@ -235,6 +233,10 @@ private final class CommandSession: @unchecked Sendable {
     private let delegate = SessionDelegate()
     private var timeoutTask: Task<Void, Never>?
     private var commandPublished = false
+    private let lock = NSLock()
+    /// Keeps the session alive until it finishes. CocoaMQTT only holds its delegate weakly,
+    /// and several sessions can run at once (one per widget).
+    private var selfRetain: CommandSession?
 
     private var hasSerial: Bool {
         !serial.isEmpty
@@ -252,7 +254,8 @@ private final class CommandSession: @unchecked Sendable {
     }
 
     func start() {
-        let clientId = "PandaWidgetCmd_\(Int(Date.now.timeIntervalSince1970))"
+        selfRetain = self
+        let clientId = "PandaWidgetCmd_\(UUID().uuidString.prefix(8))"
         let client = CocoaMQTT(clientID: clientId, host: ip, port: 8883)
         client.username = "bblp"
         client.password = accessCode
@@ -322,14 +325,17 @@ private final class CommandSession: @unchecked Sendable {
     }
 
     private func finish(with result: Result<Void, Error>) {
-        guard let cont = continuation else { return }
-        continuation = nil
+        let pending = lock.withLock {
+            defer { continuation = nil }
+            return continuation
+        }
+        guard let cont = pending else { return }
+        defer { selfRetain = nil }
         timeoutTask?.cancel()
         timeoutTask = nil
         mqtt?.disconnect()
         mqtt?.delegate = nil
         mqtt = nil
-        WidgetMQTTService.activeCommandSession = nil
         switch result {
         case .success:
             appLog(.info, category: logCategory, "Command session completed successfully")

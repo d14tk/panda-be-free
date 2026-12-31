@@ -35,6 +35,8 @@ final class DashboardViewModel {
     let cameraManager = CameraStreamManager()
 
     var mqttConnectionState: MQTTConnectionState = .disconnected
+    /// Name of the printer the dashboard is connected to.
+    var activePrinterName = ""
     var showDisconnectConfirmation = false
     var showStopConfirmation = false
     var showPauseConfirmation = false
@@ -210,6 +212,9 @@ final class DashboardViewModel {
                     }
                 }
 
+                let printer = SharedSettings.selectedPrinter
+                let showsAlerts = printer?.showsAlerts ?? true
+
                 // Update widget cache with latest state (skip placeholder data)
                 if self.printerState.lastUpdated != nil {
                     let snapshot = PrinterStateSnapshot(from: self.printerState)
@@ -222,7 +227,7 @@ final class DashboardViewModel {
                     let dryingChanged = snapshot.amsUnits.contains { unit in
                         self.lastScheduledDryingMinutes[unit.id] != unit.dryTimeRemaining
                     }
-                    if statusChanged || printETAChanged || dryingChanged {
+                    if showsAlerts, statusChanged || printETAChanged || dryingChanged {
                         self.lastScheduledStatus = cs.status
                         self.lastScheduledPrintMinutes = cs.remainingMinutes
                         for unit in snapshot.amsUnits {
@@ -230,7 +235,8 @@ final class DashboardViewModel {
                         }
                         let actions = NotificationEvaluator.evaluate(
                             contentState: cs,
-                            amsUnits: snapshot.amsUnits
+                            amsUnits: snapshot.amsUnits,
+                            printer: printer
                         )
                         let scheduler = self.notificationScheduler
                         Task { await scheduler.execute(actions) }
@@ -239,19 +245,20 @@ final class DashboardViewModel {
                 // Reload widgets periodically (debounced to every 30s)
                 if self.lastWidgetReload.map({ Date.now.timeIntervalSince($0) > 30 }) ?? true {
                     self.lastWidgetReload = Date.now
-                    WidgetCenter.shared.reloadTimelines(ofKind: "PrintStateWidget")
-                    WidgetCenter.shared.reloadTimelines(ofKind: "AMSWidget")
+                    WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.printState)
+                    WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.ams)
                 }
 
                 // Update Live Activity
-                if self.printerState.lastUpdated != nil {
+                if showsAlerts, self.printerState.lastUpdated != nil {
                     let cs = self.printerState.contentState
-                    let printerName = SharedSettings.printerModel?.displayName ?? "3D Printer"
+                    let printerName = printer?.displayName
+                        ?? SharedSettings.printerModel?.displayName ?? "3D Printer"
                     let lam = self.liveActivityManager
                     Task {
-                        await lam.startIfNeeded(contentState: cs, printerName: printerName)
-                        await lam.update(contentState: cs)
-                        await lam.endIfNeeded(contentState: cs)
+                        await lam.startIfNeeded(contentState: cs, printerID: printer?.id, printerName: printerName)
+                        await lam.update(contentState: cs, printerID: printer?.id)
+                        await lam.endIfNeeded(contentState: cs, printerID: printer?.id)
                     }
                 }
             }
@@ -276,14 +283,25 @@ final class DashboardViewModel {
         }
     }
 
+    /// Connect unless a connection exists or is being established.
+    func connectIfNeeded() async {
+        switch mqttConnectionState {
+        case .connected, .connecting: return
+        case .disconnected, .error: await connectAll()
+        }
+    }
+
     /// Connect MQTT and camera using config from SharedSettings. Awaits until MQTT reaches connected/error/timeout.
     func connectAll() async {
         let config = PrinterConfig.fromSharedSettings()
+        refreshPrinterName()
         appLog(.info, category: logCategory, "connectAll — model: \(config.printerModel?.displayName ?? "unknown"), IP: \(config.ip), camera: \(config.printerType)")
         // Set up stream consumers first so no events are missed
         startStreamsIfNeeded()
 
-        // Then connect
+        // Then connect. Set the state right away: it arrives through the stream with a delay,
+        // and a previous error would end the wait below immediately.
+        mqttConnectionState = .connecting
         mqttService.connect(ip: config.ip, accessCode: config.accessCode, serial: config.serial)
         // Only reconnect camera if not already streaming — avoids killing the
         // shared stream when SwiftUI re-runs .task on tab switches.
@@ -311,13 +329,42 @@ final class DashboardViewModel {
         lastScheduledStatus = nil
     }
 
-    /// Disconnect and clear all saved configuration, returning to onboarding.
+    /// Disconnect and remove the active printer. Connects to the next saved printer
+    /// if there is one, otherwise the app returns to onboarding.
     func clearConfigAndDisconnect() {
         disconnectAll()
-        SharedSettings.printerIP = ""
-        SharedSettings.printerAccessCode = ""
-        SharedSettings.printerSerial = ""
-        SharedSettings.printerModel = nil
+        if let id = SharedSettings.selectedPrinter?.id {
+            SharedSettings.removePrinter(id: id)
+            let alerts = PrinterAlerts(scheduler: notificationScheduler, activities: liveActivityManager)
+            Task { await alerts.remove(printerID: id) }
+        } else {
+            SharedSettings.printerIP = ""
+            SharedSettings.printerAccessCode = ""
+            SharedSettings.printerSerial = ""
+            SharedSettings.printerModel = nil
+        }
+        if SharedSettings.hasConfiguration {
+            Task { await reconnectToSelectedPrinter() }
+        }
+    }
+
+    /// Drop all state of the previous printer and connect to the currently selected one,
+    /// e.g. after switching or after a new printer was added.
+    func reconnectToSelectedPrinter() async {
+        appLog(.info, category: logCategory, "Reconnecting to selected printer")
+        disconnectAll()
+        // The other printers keep theirs, see PrinterMonitor
+        await liveActivityManager.endAll(except: SharedSettings.printers.map(\.id))
+        printerState.reset()
+        chamberLightOn = false
+        selectedAirductMode = -1
+        WidgetCenter.shared.reloadAllTimelines()
+        await connectAll()
+    }
+
+    func refreshPrinterName() {
+        activePrinterName = SharedSettings.selectedPrinter?.displayName
+            ?? SharedSettings.printerModel?.displayName ?? ""
     }
 
     func disconnectCamera() {
@@ -341,30 +388,33 @@ final class DashboardViewModel {
                     // Final Live Activity update before losing MQTT
                     let cs = printerState.contentState
                     let lam = liveActivityManager
-                    Task { await lam.update(contentState: cs) }
+                    let printerID = SharedSettings.selectedPrinter?.id
+                    Task { await lam.update(contentState: cs, printerID: printerID) }
                 }
                 disconnectAll()
                 WidgetCenter.shared.reloadAllTimelines()
-                // Schedule background refresh for Live Activity updates
-                if liveActivityManager.isActivityActive {
-                    AppDelegate.scheduleLiveActivityRefresh()
-                }
+            }
+            if SharedSettings.hasConfiguration {
+                AppDelegate.scheduleBackgroundRefresh()
             }
         case .active:
             appLog(.info, category: logCategory, "Scene phase → active (wasConnected: \(wasConnected))")
-            WidgetCenter.shared.reloadTimelines(ofKind: "PrintStateWidget")
-            WidgetCenter.shared.reloadTimelines(ofKind: "AMSWidget")
+            WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.printState)
+            WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.ams)
             // Reconcile notifications and Live Activity from cached state before MQTT reconnects
-            if let cached = SharedSettings.cachedPrinterState {
+            let printer = SharedSettings.selectedPrinter
+            if printer?.showsAlerts ?? true, let cached = SharedSettings.cachedPrinterState {
                 let lam = liveActivityManager
                 let scheduler = notificationScheduler
                 Task {
                     let actions = NotificationEvaluator.evaluate(
                         contentState: cached.contentState,
-                        amsUnits: cached.amsUnits
+                        amsUnits: cached.amsUnits,
+                        printer: printer,
+                        now: cached.lastUpdated
                     )
                     await scheduler.execute(actions)
-                    await lam.update(contentState: cached.contentState)
+                    await lam.update(contentState: cached.contentState, printerID: printer?.id)
                 }
             }
             if wasConnected {
@@ -509,7 +559,7 @@ final class DashboardViewModel {
         let maxTemp = printerState.amsUnits.first(where: { $0.id == amsId })?.amsType?.maxDryingTemp ?? 85
         // Auto-detect preset from first non-empty tray material
         if let unit = printerState.amsUnits.first(where: { $0.id == amsId }),
-           let material = unit.trays.first(where: { !$0.isEmpty })?.materialType,
+           let material = unit.dryingTrays.first(where: { !$0.isEmpty })?.materialType,
            let preset = PrinterCommand.DryingPreset(rawValue: material)
         {
             dryingPreset = preset
@@ -537,18 +587,30 @@ final class DashboardViewModel {
 
     func startDrying() {
         guard let amsId = dryingAmsId else { return }
+        let command: PrinterCommand
+        if amsId == AMSType.rackUnitID {
+            guard let zoneID = printerState.amsUnits.first(where: { $0.id == amsId })?.dryZoneID else { return }
+            command = .startRackDrying(
+                zoneID: zoneID,
+                preset: dryingPreset,
+                temperature: max(45, dryingTemperature),
+                durationMinutes: dryingDurationMinutes
+            )
+        } else {
+            command = .startDrying(
+                amsId: amsId,
+                temperature: max(45, dryingTemperature),
+                durationMinutes: dryingDurationMinutes,
+                rotateTray: dryingRotateTray
+            )
+        }
         dryingCommandTime = Date.now
         commandedDryingState[amsId] = dryingDurationMinutes
         // Optimistically update UI
         if let unit = printerState.amsUnits.first(where: { $0.id == amsId }) {
             unit.dryTimeRemaining = dryingDurationMinutes
         }
-        mqttService.sendCommand(.startDrying(
-            amsId: amsId,
-            temperature: max(45, dryingTemperature),
-            durationMinutes: dryingDurationMinutes,
-            rotateTray: dryingRotateTray
-        ))
+        mqttService.sendCommand(command)
         showDryingSheet = false
     }
 

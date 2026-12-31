@@ -119,6 +119,22 @@ struct PrinterCommandTests {
         #expect(printData?["mode"] as? Int == 1)
     }
 
+    @Test("AMS 3H commands name slot and drying zone")
+    func rackCommands() {
+        let drying = deserialize(.startRackDrying(zoneID: 1, preset: .petg, temperature: 65, durationMinutes: 480))["print"] as? [String: Any]
+        #expect(drying?["ams_id"] as? Int == 32)
+        #expect(drying?["zone_id"] as? Int == 1)
+        #expect(drying?["cooling_temp"] as? Int == 75)
+        #expect(drying?["duration"] as? Int == 8)
+        #expect(drying?["filament"] as? String == "PETG")
+
+        let setting = deserialize(.amsFilamentSetting(
+            amsId: 32, trayId: 8, trayInfoIdx: "GFA00", trayType: "PLA", trayColor: "000000FF", nozzleTempMin: 190, nozzleTempMax: 230
+        ))["print"] as? [String: Any]
+        #expect(setting?["tray_id"] as? Int == 8)
+        #expect(setting?["slot_id"] as? Int == 8)
+    }
+
     @Test("Stop drying command")
     func stopDrying() {
         let dict = deserialize(.stopDrying(amsId: 0))

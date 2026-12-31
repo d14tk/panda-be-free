@@ -1,3 +1,4 @@
+import PandaModels
 import PandaNotifications
 import SFSafeSymbols
 import SwiftUI
@@ -8,8 +9,9 @@ struct LiveActivitySettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                infoSection
                 toggleSection
+                printerSection
+                infoSection
             }
             .padding()
         }
@@ -112,6 +114,22 @@ private extension LiveActivitySettingsView {
 
     var toggleSection: some View {
         LiveActivityToggleSection(isEnabled: $isEnabled)
+    }
+
+    @ViewBuilder
+    var printerSection: some View {
+        if SharedSettings.printers.count > 1 {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Printers", systemSymbol: .printerFill)
+                    .font(.headline)
+                AlertPrinterToggles()
+                Text("The selected printers show a Live Activity and send notifications.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 12))
+        }
     }
 }
 
